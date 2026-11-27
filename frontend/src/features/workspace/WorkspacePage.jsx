@@ -505,6 +505,19 @@ const WorkspacePage = () => {
           const savedPath = localStorage.getItem('currentProjectPath');
           if (!savedPath) return;
 
+          // Add any missing standard folders, as opening a project by hand
+          // does. A folder that is not an EXDA project is left untouched (the
+          // route answers needsSetup), and a failure here never blocks the resume.
+          try {
+              await fetch(`${apiBaseUrl}/open_project_path`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ projectPath: savedPath }),
+              });
+          } catch (e) {
+              console.warn('Could not check the project folders on resume:', e);
+          }
+
           try {
               // Pulse check: Fetch current directory state (Plan and Raw Data) from backend
               const state = await fetchJsonWithRetry(
