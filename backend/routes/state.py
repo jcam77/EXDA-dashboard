@@ -4692,7 +4692,7 @@ def _load_team_for_report(project_root, plan_payload):
 
 
 def _write_metadata_sections_csv(target_path, project_name, plan_payload, daq_payload, sensors_payload, cameras_payload, gas_payload,
-                                 team_report=None, responsible=None, diagram_infos=None):
+                                 team_report=None, responsible=None, diagram_infos=None, equipment_data=None):
     team_rows, team_dates, team_notes = team_report or ([], [], "")
     plan_rows = _build_plan_export_rows(plan_payload.get("experiments"), plan_payload.get("meta"))
     plan_meta = plan_payload.get("meta") if isinstance(plan_payload.get("meta"), dict) else {}
@@ -4716,7 +4716,7 @@ def _write_metadata_sections_csv(target_path, project_name, plan_payload, daq_pa
         writer.writerow(["Project", str(project_name or "-")])
         writer.writerow(["Responsible", _responsible_or_missing(responsible)])
         writer.writerow(["Generated At", _now_display_str(include_seconds=True)])
-        writer.writerow(["Sections", "Project Team, Plan, DAQ Systems, Sensors Mapping, Cameras Mapping, Gas Mixing"])
+        writer.writerow(["Sections", "Project Team, Equipment & Setup, Plan, DAQ Systems, Sensors Mapping, Cameras Mapping, Gas Mixing"])
         for label, info in (diagram_infos or {}).items():
             for line in _diagram_reference_lines(info):
                 writer.writerow([f"Reference Diagram ({label})", line])
@@ -4737,6 +4737,25 @@ def _write_metadata_sections_csv(target_path, project_name, plan_payload, daq_pa
         if not team_rows:
             writer.writerow(["-", "No team members recorded"])
         writer.writerow(["Team Notes", team_notes or "-"])
+        writer.writerow([])
+
+        from modules import equipment as equipment_module
+        writer.writerow(["[TAB] Equipment & Setup"])
+        if not equipment_data:
+            writer.writerow(["-", "No equipment list in this project"])
+        else:
+            travel = bool(equipment_data.get("travelMode"))
+            totals = equipment_module.counts(equipment_data)
+            writer.writerow(["Mode", "Travel (packed / on site / returned)" if travel else "Normal (one tick per item)"])
+            if travel:
+                writer.writerow(["Progress", f"Packed {totals['packed']}/{totals['items']}, on site {totals['onSite']}/{totals['items']}, returned {totals['returned']}/{totals['items']}"])
+                writer.writerow(["Group", "Item", "Quantity", "Note", "Packed", "On Site", "Returned"])
+            else:
+                writer.writerow(["Progress", f"Checked {totals['ready']}/{totals['items']}"])
+                writer.writerow(["Group", "Item", "Quantity", "Note", "Checked"])
+            for row in equipment_module.export_rows(equipment_data):
+                base = [row["group"], row["item"], row["quantity"], row["note"]]
+                writer.writerow(base + ([row["packed"], row["onSite"], row["returned"]] if travel else [row["ready"]]))
         writer.writerow([])
 
         writer.writerow(["[TAB] Plan"])
@@ -5026,6 +5045,60 @@ def _add_team_pages(doc, project_name, team_rows, team_dates, team_notes):
         wrapped("", paragraph.strip(), indent=14)
 
 
+def _add_equipment_pages(doc, project_name, equipment_data):
+    """Append the Equipment & Setup page(s) to the Metadata Report PDF."""
+    from modules import equipment as equipment_module
+    width, height, left, bottom = 842, 595, 36, 560
+    page, y = None, 0
+
+    def new_page():
+        nonlocal page, y
+        page = doc.new_page(width=width, height=height)
+        page.insert_text((left, 54), "Equipment & Setup", fontname="courier-bold", fontsize=16, color=(0, 0, 0))
+        page.insert_text((left, 74), f"Project: {project_name}", fontname="courier", fontsize=10, color=(0, 0, 0))
+        y = 100
+
+    def line(text, bold=False, size=9, indent=0, gap=12):
+        nonlocal y
+        if y > bottom:
+            new_page()
+        page.insert_text((left + indent, y), text, fontname="courier-bold" if bold else "courier",
+                         fontsize=size, color=(0, 0, 0))
+        y += gap
+
+    new_page()
+    if not equipment_data:
+        line("No equipment list in this project.")
+        return
+    travel = bool(equipment_data.get("travelMode"))
+    totals = equipment_module.counts(equipment_data)
+    if travel:
+        line(f"Mode: travel. Packed {totals['packed']}/{totals['items']}, on site {totals['onSite']}/{totals['items']}, "
+             f"returned {totals['returned']}/{totals['items']}")
+        line("[P] packed  [S] on site  [R] returned", gap=16)
+    else:
+        line(f"Checked {totals['ready']}/{totals['items']}", gap=16)
+    for group in equipment_data.get("groups") or []:
+        if y > bottom - 30:
+            new_page()
+        line(group.get("title", ""), bold=True, size=10, gap=13)
+        if not group.get("items"):
+            line("(no items)", indent=14)
+        for item in group.get("items") or []:
+            if travel:
+                marks = "".join(f"[{'x' if item.get(t) else ' '}]" for t in equipment_module.TRAVEL_TICKS)
+            else:
+                marks = f"[{'x' if item.get('ready') else ' '}]"
+            text = item.get("text", "")
+            if item.get("quantity"):
+                text += f"  x {item['quantity']}"
+            parts = textwrap.wrap(f"{marks} {text}" + (f"  - {item['note']}" if item.get("note") else ""),
+                                  width=115, break_long_words=False, subsequent_indent=" " * (len(marks) + 1)) or [marks]
+            for part in parts:
+                line(part, indent=14)
+        y += 6
+
+
 @state_bp.route('/export_metadata_report_artifact', methods=['POST'])
 def export_metadata_report_artifact():
     """Export consolidated metadata report artifact (CSV or merged PDF) into Reports folder."""
@@ -5057,6 +5130,8 @@ def export_metadata_report_artifact():
     gas_payload = _load_gas_mixing_payload(project_root)
     team_report = _load_team_for_report(project_root, plan_payload)
     responsible = _export_responsible(project_root)
+    from modules import equipment as equipment_module
+    equipment_data = equipment_module.load_quietly(project_root)
 
     try:
         if export_format == "csv":
@@ -5070,6 +5145,7 @@ def export_metadata_report_artifact():
                 gas_payload=gas_payload,
                 team_report=team_report,
                 responsible=responsible,
+                equipment_data=equipment_data,
                 diagram_infos={
                     "DAQ Systems": _project_diagrams(project_root, "daq"),
                     "Sensors Mapping": _project_diagrams(project_root, "sensors"),
@@ -5160,7 +5236,7 @@ def export_metadata_report_artifact():
             cover.insert_text((36, 54), "EXDA Metadata Report", fontname="courier-bold", fontsize=18, color=(0, 0, 0))
             cover.insert_text((36, 84), f"Project: {project_name}", fontname="courier", fontsize=10, color=(0, 0, 0))
             cover.insert_text((36, 100), f"Generated: {_now_display_str(include_seconds=True)}", fontname="courier", fontsize=10, color=(0, 0, 0))
-            cover.insert_text((36, 130), "Includes: Project Team, Plan, DAQ Systems, Sensors Mapping, Cameras Mapping, Gas Mixing", fontname="courier", fontsize=10, color=(0, 0, 0))
+            cover.insert_text((36, 130), "Includes: Project Team, Equipment & Setup, Plan, DAQ Systems, Sensors Mapping, Cameras Mapping, Gas Mixing", fontname="courier", fontsize=10, color=(0, 0, 0))
             cover.insert_text((36, 146), f"Responsible: {_responsible_or_missing(responsible)}", fontname="courier", fontsize=10, color=(0, 0, 0))
 
             objective_y = 176
@@ -5184,6 +5260,7 @@ def export_metadata_report_artifact():
                     objective_y += 12
 
             _add_team_pages(merged, project_name, *team_report)
+            _add_equipment_pages(merged, project_name, equipment_data)
 
             for section_path in [plan_pdf, daq_pdf, sensors_pdf, cameras_pdf, gas_pdf]:
                 if not os.path.exists(section_path):

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { AlertTriangle, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ChevronDown, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 
 // Safety procedures of the project (Procedures/: RAMS, RAMS-Appendices, SOPs,
 // Other-Procedures).
@@ -38,7 +38,8 @@ export const ProceduresBadge = ({ count, missingSections = [], loading, onClick 
   );
 };
 
-const ProceduresPanel = ({ apiBaseUrl, projectPath, procedures }) => {
+// open / onToggle: the card folds to its header line (state kept by the page).
+const ProceduresPanel = ({ apiBaseUrl, projectPath, procedures, open = true, onToggle }) => {
   const { loading, error, exists, documents, missingSections = [], reload } = procedures;
   const [previewPath, setPreviewPath] = useState('');
   const [message, setMessage] = useState('');
@@ -90,14 +91,28 @@ const ProceduresPanel = ({ apiBaseUrl, projectPath, procedures }) => {
 
   return (
     <div id="safety-procedures" className="mb-8 w-full scroll-mt-4 rounded-xl border border-sidebar-border bg-card/60 p-4">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div className="flex items-center gap-3">
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${open ? 'mb-4 border-b border-border pb-3' : ''}`}>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          title={open ? 'Fold the safety procedures' : 'Show the safety procedures'}
+          className="flex items-center gap-3 rounded text-left"
+        >
           <ShieldCheck size={22} className="text-primary" />
           <div>
             <h2 className="text-lg font-bold tracking-tight uppercase text-foreground">Safety Procedures</h2>
-            <p className="text-[11px] text-muted-foreground">RAMS, appendices, SOPs and other procedures from the project folder Procedures/</p>
+            <p className="text-[11px] text-muted-foreground">
+              RAMS, appendices, SOPs and other procedures from the project folder Procedures/
+              {!open && !loading && (
+                missingSections.length
+                  ? <span className="ml-2 font-semibold text-destructive">Missing: {missingSections.join(', ')}</span>
+                  : <span className="ml-2 font-semibold text-foreground">{documents.length} document{documents.length === 1 ? '' : 's'}</span>
+              )}
+            </p>
           </div>
-        </div>
+          <ChevronDown size={16} className={`shrink-0 text-muted-foreground transition-transform ${open ? '' : '-rotate-90'}`} />
+        </button>
         <div className="flex items-center gap-2">
           <button type="button" onClick={reload} className={BUTTON} title="Read the folder again">
             <RefreshCw size={12} /> Refresh
@@ -108,6 +123,7 @@ const ProceduresPanel = ({ apiBaseUrl, projectPath, procedures }) => {
         </div>
       </div>
 
+      {open && (<>
       {error && <div className="mb-2 text-[11px] text-destructive">{error}</div>}
       {message && <div className="mb-2 text-[11px] text-destructive">{message}</div>}
 
@@ -184,6 +200,7 @@ const ProceduresPanel = ({ apiBaseUrl, projectPath, procedures }) => {
           ))}
         </div>
       )}
+      </>)}
     </div>
   );
 };

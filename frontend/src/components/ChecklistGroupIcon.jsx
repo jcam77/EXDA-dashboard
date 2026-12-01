@@ -1,5 +1,7 @@
 import React from 'react';
-import { Activity, Cog, Flame, Gauge, HardHat, ListChecks, ShieldCheck, Warehouse } from 'lucide-react';
+import {
+  Activity, Camera, Cog, Flame, FlaskConical, Gauge, HardDrive, HardHat, ListChecks, Package, Plug, ShieldCheck, Warehouse, Wrench, Zap,
+} from 'lucide-react';
 
 // Icon of a checklist group. The four original groups keep distinct theme colours;
 // other icons use the app's accent colour.
@@ -12,6 +14,14 @@ const ICONS = {
   flame: [Flame, 'text-primary'],
   gauge: [Gauge, 'text-primary'],
   shield: [ShieldCheck, 'text-primary'],
+  // Equipment & Setup groups
+  plug: [Plug, 'text-primary'],
+  camera: [Camera, 'text-primary'],
+  flask: [FlaskConical, 'text-primary'],
+  zap: [Zap, 'text-primary'],
+  wrench: [Wrench, 'text-primary'],
+  'hard-drive': [HardDrive, 'text-primary'],
+  package: [Package, 'text-primary'],
 };
 
 const ChecklistGroupIcon = ({ name, size = 24 }) => {

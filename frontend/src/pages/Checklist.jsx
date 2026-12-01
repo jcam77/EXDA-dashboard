@@ -3,12 +3,16 @@ import { AlertTriangle, Check, ChevronDown, ClipboardList, ListChecks, Pencil, U
 import ProceduresPanel, { ProceduresBadge } from '../components/ProceduresPanel';
 import ChecklistEditor from '../components/ChecklistEditor';
 import CopyFromProject from '../components/CopyFromProject';
+import EquipmentCard from '../components/EquipmentCard';
 import PageHeader from '../components/PageHeader';
 import ChecklistGroupIcon from '../components/ChecklistGroupIcon';
 import UnifiedModal from '../components/UnifiedModal';
 import { useProcedures } from '../hooks/useProcedures';
 import { useChecklistDefinition } from '../hooks/useChecklistDefinition';
 import { useAppDialog } from '../hooks/useAppDialog';
+import { useStoredOpen } from '../hooks/useStoredOpen';
+import { useEquipment } from '../hooks/useEquipment';
+import { progress as equipmentProgress } from '../utils/equipment';
 import { allIds, checklistProblem, cleanForSave, cloneChecklist, itemLabel, removedItems, withNewIds } from '../utils/checklistDefinition';
 
 const SMALL_BUTTON = 'inline-flex items-center gap-1 rounded border border-sidebar-border bg-muted/30 px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted/60 disabled:opacity-50';
@@ -21,8 +25,24 @@ const ChecklistPage = ({
     readOnly = false,
 }) => {
     const procedures = useProcedures(apiBaseUrl, projectPath);
+    // Cards of this tab fold to their title line; open by default, remembered per project.
+    const [proceduresOpen, setProceduresOpenSaved] = useStoredOpen(`exda-procedures-open:${projectPath || ''}`);
+    const [checksOpen, setChecksOpen] = useStoredOpen(`exda-safety-checks-open:${projectPath || ''}`);
+    const [equipmentOpen, setEquipmentOpen] = useStoredOpen(`exda-equipment-open:${projectPath || ''}`);
+    // Equipment & Setup list: shown as its own line in the progress card; never part of READY.
+    const equipment = useEquipment(apiBaseUrl, projectPath);
+    const scrollToEquipment = () => {
+        setEquipmentOpen(true);
+        setTimeout(() => {
+            document.getElementById('equipment-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 0);
+    };
+
     const scrollToProcedures = () => {
-        document.getElementById('safety-procedures')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setProceduresOpenSaved(true);
+        setTimeout(() => {
+            document.getElementById('safety-procedures')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 0);
     };
 
 
@@ -50,6 +70,7 @@ const ChecklistPage = ({
     const { dialogModal, setDialogModal, showConfirm } = useAppDialog();
 
     const startEditing = () => {
+        setChecksOpen(true);
         setDraft(cloneChecklist(definition.checklist));
         setEditMessage('');
         setEditing(true);
@@ -130,6 +151,8 @@ const ChecklistPage = ({
     const hasResponsible = Boolean((checklistState['resp_name'] || '').trim()) && Boolean((checklistState['inst_init'] || '').trim());
     const isAllChecked = completedItems === totalItems && totalItems > 0;
     const isReady = isAllChecked && checklistState['final_confirm'] && hasResponsible;
+    // The editor always shows; otherwise the checks follow the fold state.
+    const showChecks = editing || checksOpen;
 
     const setAllItems = (value) => {
         setChecklistState(prev => {
@@ -211,6 +234,36 @@ const ChecklistPage = ({
                             Add responsible name and initials to enable final sign-off.
                         </div>
                     )}
+                    {equipment.equipment && (() => {
+                        const counts = equipmentProgress(equipment.equipment);
+                        const travel = Boolean(equipment.equipment.travelMode);
+                        const bars = travel
+                            ? [['Packed', counts.packed], ['On site', counts.onSite], ['Returned', counts.returned]]
+                            : [['Checked', counts.ready]];
+                        const pct = (n) => (counts.items ? Math.round((n / counts.items) * 100) : 0);
+                        return (
+                            <button
+                                type="button"
+                                onClick={scrollToEquipment}
+                                title="Show the Equipment & Setup list (not part of READY)"
+                                className="mt-4 block w-full rounded-lg text-left hover:bg-muted/30"
+                            >
+                                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                                    <span className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Equipment &amp; Setup</span>
+                                    <span className="text-[11px] text-muted-foreground">
+                                        {bars.map(([label, n]) => `${label} ${n}/${counts.items}`).join(' · ')}
+                                    </span>
+                                </div>
+                                <div className={`mt-1.5 grid gap-2 ${travel ? 'grid-cols-3' : 'grid-cols-1'}`}>
+                                    {bars.map(([label, n]) => (
+                                        <div key={label} className="h-1.5 w-full overflow-hidden rounded-full bg-muted/60" aria-label={`${label} ${n} of ${counts.items}`}>
+                                            <div className="h-full rounded-full bg-info transition-all" style={{ width: `${pct(n)}%` }} />
+                                        </div>
+                                    ))}
+                                </div>
+                            </button>
+                        );
+                    })()}
                 </div>
 
                 {/* Responsible Sign-off */}
@@ -268,18 +321,30 @@ const ChecklistPage = ({
             </div>
 
             {/* Checks: header with Edit, then the groups (or the editor) */}
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-                <div className="flex items-center gap-3">
+            <div className={`flex flex-wrap items-center justify-between gap-3 ${showChecks ? 'mb-4 border-b border-border pb-3' : 'mb-8 rounded-xl border border-sidebar-border bg-card/60 p-4'}`}>
+                <button
+                    type="button"
+                    onClick={() => !editing && setChecksOpen(!checksOpen)}
+                    aria-expanded={showChecks}
+                    title={editing ? undefined : (checksOpen ? 'Fold the safety checks' : 'Show the safety checks')}
+                    className="flex items-center gap-3 rounded text-left"
+                >
                     <ListChecks size={22} className="text-primary" />
                     <div>
-                        <h2 className="text-lg font-bold tracking-tight uppercase">{editing ? 'Editing Checks' : 'Checks'}</h2>
+                        <h2 className="text-lg font-bold tracking-tight uppercase">{editing ? 'Editing Safety Checks' : 'Safety Checks'}</h2>
                         <p className="text-[11px] text-muted-foreground">
                             {editing
                                 ? 'Rename, add, move or remove groups and checks. Nothing is saved until you click Save checklist.'
                                 : 'Tick each check before the test. Numbers follow the order of the list.'}
+                            {!showChecks && totalItems > 0 && (
+                                <span className={`ml-2 font-semibold ${completedItems === totalItems ? 'text-primary' : 'text-warning'}`}>
+                                    {completedItems === totalItems ? `${completedItems}/${totalItems} ticked` : `${totalItems - completedItems} open`}
+                                </span>
+                            )}
                         </p>
                     </div>
-                </div>
+                    {!editing && <ChevronDown size={16} className={`shrink-0 text-muted-foreground transition-transform ${checksOpen ? '' : '-rotate-90'}`} />}
+                </button>
                 <div className="flex items-center gap-2">
                     {editing ? (
                         <>
@@ -333,7 +398,7 @@ const ChecklistPage = ({
                         </button>
                     </div>
                 </>
-            ) : (
+            ) : showChecks && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
                 {checklistGroups.map((group, gIdx) => {
                     const groupDone = group.items.filter(item => checklistState[item.id]).length;
@@ -422,7 +487,22 @@ const ChecklistPage = ({
             )}
 
             {/* Safety procedures from Procedures/ (RAMS, appendices, SOPs); the header badge scrolls here */}
-            <ProceduresPanel apiBaseUrl={apiBaseUrl} projectPath={projectPath} procedures={procedures} />
+            <ProceduresPanel
+                apiBaseUrl={apiBaseUrl}
+                projectPath={projectPath}
+                procedures={procedures}
+                open={proceduresOpen}
+                onToggle={() => setProceduresOpenSaved(!proceduresOpen)}
+            />
+            <EquipmentCard
+                apiBaseUrl={apiBaseUrl}
+                projectPath={projectPath}
+                readOnly={readOnly}
+                showConfirm={showConfirm}
+                data={equipment}
+                cardOpen={equipmentOpen}
+                setCardOpen={setEquipmentOpen}
+            />
             <UnifiedModal modal={dialogModal} setModal={setDialogModal} />
         </div>
     );

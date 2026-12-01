@@ -33,6 +33,7 @@ export const isStoreConflict = (response, payload) =>
 export const FILE_KINDS = {
   checklist: 'checklist',
   checklistDefinition: 'checklist-definition',
+  equipment: 'equipment',
   projectDescription: 'project-description',
   daq: 'daq',
   gas: 'gas',

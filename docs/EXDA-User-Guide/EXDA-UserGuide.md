@@ -306,7 +306,12 @@ saves them too. The description is stored in `Plan/project_description.json`.
 
 ## 5. Checklist and safety procedures
 
-The **Checklist** tab holds the safety and pre-test checks.
+The **Checklist** tab holds the **Safety Checks** done before each test, the
+project's safety procedures, and the **Equipment & Setup** list.
+Click the title of **Safety Checks**, **Safety Procedures** or **Equipment &
+Setup** to fold the card to one line; the line still shows what is open
+(e.g. *6 open*, *8 documents*, *Packed 12/30*). EXDA remembers this per project
+in this browser.
 
 1. Tick each check as it is completed, or use **Mark All** / **Mark Group**.
    A complete group folds to one line (✓ 5/5); groups with open checks stay
@@ -332,13 +337,36 @@ checklist appears in the editor; adjust it, then click **Save checklist** and
 confirm. The copied checks start unticked, and the previous checklist is kept in
 `History/`.
 
-**Safety Procedures** at the bottom of the tab lists the documents in the
+**Safety Procedures** below the checks lists the documents in the
 project's `Procedures/` folder (RAMS, appendices, SOPs) with **Preview**,
 **Open PDF** and **Download**. The badge at the top shows how many there are, or
 warns when RAMS or SOPs are missing; click it to jump to the list. Put documents
 that are not specific to this campaign (facility rules, emergency plans,
 equipment manuals, permits) in `Procedures/Other-Procedures/`; they are listed
-after the SOPs and are optional.
+after the SOPs and are optional. When the card is folded it shows the number of
+documents, or which ones are missing; **See Safety Procedures** opens it again.
+
+**Equipment & Setup** (bottom of the tab) is the list of what to bring and set
+up for the campaign: instruments, cables and adapters, tools, consumables. It
+is checked once per campaign or trip, so **Reset All** does not touch it and it
+does not count for the READY status of the safety checks.
+
+- A project has no list until you start one: **Start with the standard
+  groups** (DAQ & Sensors; Cables, Power & Adapters; Cameras & Lighting; Gas
+  Supply & Mixing; Ignition & Trigger; Tools & Consumables; Data & Documents)
+  or **Copy from another project** (items, quantities and notes, no ticks).
+  Nothing is saved until you click **Save list**.
+- **Edit list** to add, rename, move or delete groups and items. Each item has
+  a name, an optional quantity and a note (e.g. *LEMO 4-pin to BNC, 2 spare*).
+- Tick an item when it is checked. Switch on **Travel mode** for a campaign
+  away from your own lab: each item then has three ticks, **Packed**, **On
+  site** and **Returned**, so nothing is forgotten on the way there or left
+  behind. Switching keeps all ticks.
+- A group folds when all its items are ticked; click its header to open it.
+- Its progress is shown as a separate line under the safety progress bar
+  (*Checked 12/30*, or in travel mode three bars: packed, on site, returned);
+  click it to jump to the list. It never changes the READY status.
+- The list, with its ticks, is part of the Metadata Report.
 
 ![Checklist](images/04-checklist.png)
 
