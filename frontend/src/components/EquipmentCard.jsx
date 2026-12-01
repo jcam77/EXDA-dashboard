@@ -16,6 +16,8 @@ const BUTTON = 'inline-flex items-center gap-1 rounded border border-sidebar-bor
 const PRIMARY = 'inline-flex items-center gap-1 rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary hover:bg-primary/20 disabled:opacity-50';
 const ICON_BUTTON = 'inline-flex h-7 w-7 items-center justify-center rounded border border-sidebar-border bg-muted/30 text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-30';
 const INPUT = 'w-full rounded-lg border border-border bg-background px-2 py-1.5 text-sm outline-none focus:border-ring';
+// Same tick boxes as the safety checks.
+const CHECKBOX = 'mt-1 h-4 w-4 rounded border-border bg-background ![accent-color:hsl(var(--primary))] focus:ring-primary';
 
 // data (useEquipment) and the open state come from the page, which also shows
 // the list's progress in the Checklist Progress card.
@@ -31,6 +33,8 @@ const EquipmentCard = ({ apiBaseUrl, projectPath, readOnly = false, showConfirm,
   const [manualFold, setManualFold] = useState({});
 
   const editing = Boolean(draft);
+  // A saved list without groups is shown like no list, so it can be started again.
+  const hasGroups = Boolean(list?.groups?.length);
   const open = editing || cardOpen;
   const travel = Boolean(list?.travelMode);
 
@@ -145,7 +149,7 @@ const EquipmentCard = ({ apiBaseUrl, projectPath, readOnly = false, showConfirm,
             <h2 className="text-lg font-bold uppercase tracking-tight text-foreground">{editing ? 'Editing Equipment & Setup' : 'Equipment & Setup'}</h2>
             <p className="text-[11px] text-muted-foreground">
               What to bring and set up for this campaign. Checked once per campaign or trip; not reset with the safety checks.
-              {!open && <span className="ml-2 font-semibold text-foreground">{list ? progressText : 'No list yet'}</span>}
+              {!open && <span className="ml-2 font-semibold text-foreground">{hasGroups ? progressText : 'No list yet'}</span>}
             </p>
           </div>
           {!editing && <ChevronDown size={16} className={`shrink-0 text-muted-foreground transition-transform ${cardOpen ? '' : '-rotate-90'}`} />}
@@ -157,7 +161,7 @@ const EquipmentCard = ({ apiBaseUrl, projectPath, readOnly = false, showConfirm,
               <button type="button" onClick={cancelEditing} className={BUTTON} disabled={data.saving}>Cancel</button>
               <button type="button" onClick={saveEditing} className={PRIMARY} disabled={data.saving}>{data.saving ? 'Saving…' : 'Save list'}</button>
             </>
-          ) : list && (
+          ) : hasGroups && (
             <>
               {open && <span className="text-[11px] text-muted-foreground">{progressText}</span>}
               <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-foreground" title="Show Packed / On site / Returned for each item">
@@ -178,6 +182,12 @@ const EquipmentCard = ({ apiBaseUrl, projectPath, readOnly = false, showConfirm,
       {(message || data.error) && (
         <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive">{message || data.error}</div>
       )}
+      {editing && !data.equipment && !copiedFrom && (
+        <div className="mb-3 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-[12px] text-foreground">
+          New list: type what to bring in each group (item, quantity, note), then click <span className="font-semibold">Save list</span>.
+          The tick boxes and the progress line appear after saving.
+        </div>
+      )}
       {editing && copiedFrom && (
         <div className="mb-3 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-[12px] text-foreground">
           Copied from <span className="font-semibold">{copiedFrom}</span> (items and quantities, no ticks). Adjust it for this campaign, then click Save list. Cancel keeps the current list.
@@ -185,9 +195,11 @@ const EquipmentCard = ({ apiBaseUrl, projectPath, readOnly = false, showConfirm,
       )}
       {data.loading && !list && <p className="text-sm text-muted-foreground">Loading the equipment list…</p>}
 
-      {!data.loading && !data.error && !list && !editing && (
+      {!data.loading && !data.error && !hasGroups && !editing && (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">This project has no equipment list yet. Nothing is saved until you click Save list.</p>
+          <p className="text-sm text-muted-foreground">
+            {list ? 'The equipment list is empty.' : 'This project has no equipment list yet.'} Nothing is saved until you click Save list.
+          </p>
           {!readOnly && (
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => startEditing(startingList(data.standardGroups))} className={PRIMARY}>
@@ -246,70 +258,81 @@ const EquipmentCard = ({ apiBaseUrl, projectPath, readOnly = false, showConfirm,
             }}>
               <Plus size={12} /> Add group
             </button>
-            <p className="text-[11px] text-muted-foreground">Empty rows are left out when you save.</p>
+            <p className="text-[11px] text-muted-foreground">
+              Type the items, then click Save list: the tick boxes and the progress line appear after saving. Empty rows are left out.
+            </p>
           </div>
         </div>
       )}
 
-      {!editing && list && (
-        list.groups.length === 0 ? (
-          <p className="text-sm text-muted-foreground">The list has no groups. Click Edit list to add some.</p>
-        ) : (
-          <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+      {!editing && hasGroups && (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {list.groups.map((group) => {
               const done = group.items.filter((item) => itemDone(item, travel)).length;
               const complete = group.items.length > 0 && done === group.items.length;
               const folded = manualFold[group.id] ?? complete;
               return (
-                <div key={group.id} className="rounded-xl border border-sidebar-border bg-background/40">
+                <div key={group.id} className={`rounded-xl border border-sidebar-border bg-card/50 transition hover:border-primary/50 ${folded ? 'self-start px-5 py-3' : 'p-5'}`}>
                   <button type="button" aria-expanded={!folded}
+                    title={folded ? 'Show the items in this group' : 'Fold this group'}
                     onClick={() => setManualFold((prev) => ({ ...prev, [group.id]: !folded }))}
-                    className="flex w-full items-center gap-2 px-4 py-3 text-left">
-                    <ChecklistGroupIcon name={group.icon} size={20} />
-                    <span className="flex-1 text-sm font-semibold text-foreground">{group.title}</span>
-                    <span className={`rounded-full border px-2 py-px text-[11px] ${complete ? 'border-primary/40 text-primary' : 'border-sidebar-border text-muted-foreground'}`}>
-                      {complete && <Check size={11} className="mr-0.5 inline" />}{done}/{group.items.length}
+                    className={`flex w-full items-center gap-3 text-left ${folded ? 'mb-2' : 'mb-4'}`}>
+                    <ChecklistGroupIcon name={group.icon} />
+                    <h3 className="min-w-0 truncate text-sm font-black" title={group.title}>{group.title}</h3>
+                    <span className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase tracking-widest ${
+                      complete ? 'border-primary/30 bg-primary/10 text-primary' : 'border-border bg-muted/40 text-muted-foreground'
+                    }`}>
+                      {complete && <Check size={11} />}{done}/{group.items.length}
                     </span>
-                    <ChevronDown size={14} className={`text-muted-foreground transition-transform ${folded ? '-rotate-90' : ''}`} />
+                    <ChevronDown size={16} className={`shrink-0 text-muted-foreground transition-transform ${folded ? '-rotate-90' : ''}`} />
                   </button>
+                  <div className={`h-1.5 w-full overflow-hidden rounded-full bg-muted/60 ${folded ? '' : 'mb-3'}`}>
+                    <div className="h-full rounded-full bg-info transition-all"
+                      style={{ width: `${group.items.length ? Math.round((done / group.items.length) * 100) : 0}%` }} />
+                  </div>
                   {!folded && (
-                    <div className="border-t border-sidebar-border px-4 py-2">
-                      {group.items.length === 0 && <p className="py-1 text-[12px] text-muted-foreground">No items yet.</p>}
+                    <div className="space-y-1">
+                      {group.items.length === 0 && <div className="px-3 py-2 text-xs italic text-muted-foreground">No items yet. Click Edit list to add some.</div>}
                       {travel && group.items.length > 0 && (
-                        <div className="flex justify-end gap-3 pb-1 text-[11px] font-semibold uppercase text-muted-foreground">
-                          {TRAVEL_TICKS.map((tick) => <span key={tick.key} className="w-16 whitespace-nowrap text-center">{tick.label}</span>)}
+                        <div className="flex justify-end gap-1 px-3 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                          {TRAVEL_TICKS.map((tick) => <span key={tick.key} className="w-20 whitespace-nowrap text-center">{tick.label}</span>)}
                         </div>
                       )}
-                      <ul className="divide-y divide-sidebar-border/50">
-                        {group.items.map((item) => (
-                          <li key={item.id} className="flex items-start gap-3 py-1.5">
-                            {!travel && (
-                              <input type="checkbox" className="mt-1" checked={Boolean(item.ready)} disabled={readOnly}
-                                aria-label={`Checked: ${item.text}`} onChange={() => toggleTick(group.id, item.id, 'ready')} />
+                      {group.items.map((item) => {
+                        const isDone = itemDone(item, travel);
+                        const body = (
+                          <div className="min-w-0 flex-1">
+                            <span className={`text-sm transition-all ${isDone ? 'text-foreground' : 'text-muted-foreground'}`}>{item.text}</span>
+                            {item.quantity && (
+                              <span className="ml-2 rounded border border-sidebar-border px-1.5 py-px text-[11px] text-muted-foreground">× {item.quantity}</span>
                             )}
-                            <div className="min-w-0 flex-1">
-                              <span className={`text-sm ${itemDone(item, travel) ? 'text-muted-foreground' : 'text-foreground'}`}>{item.text}</span>
-                              {item.quantity && (
-                                <span className="ml-2 rounded border border-sidebar-border px-1.5 py-px text-[11px] text-muted-foreground">× {item.quantity}</span>
-                              )}
-                              {item.note && <div className="text-[11px] text-muted-foreground">{item.note}</div>}
-                            </div>
-                            {travel && TRAVEL_TICKS.map((tick) => (
-                              <span key={tick.key} className="flex w-16 justify-center">
-                                <input type="checkbox" checked={Boolean(item[tick.key])} disabled={readOnly}
+                            {item.note && <div className="text-[11px] text-muted-foreground">{item.note}</div>}
+                          </div>
+                        );
+                        return travel ? (
+                          <div key={item.id} className="flex items-start gap-1 rounded-xl border border-transparent p-3 transition-colors hover:border-border hover:bg-muted/60">
+                            {body}
+                            {TRAVEL_TICKS.map((tick) => (
+                              <span key={tick.key} className="flex w-20 justify-center">
+                                <input type="checkbox" className={CHECKBOX} checked={Boolean(item[tick.key])} disabled={readOnly}
                                   aria-label={`${tick.label}: ${item.text}`} onChange={() => toggleTick(group.id, item.id, tick.key)} />
                               </span>
                             ))}
-                          </li>
-                        ))}
-                      </ul>
+                          </div>
+                        ) : (
+                          <label key={item.id} className="group flex cursor-pointer items-start gap-3 rounded-xl border border-transparent p-3 transition-colors hover:border-border hover:bg-muted/60">
+                            <input type="checkbox" className={CHECKBOX} checked={Boolean(item.ready)} disabled={readOnly}
+                              aria-label={`Checked: ${item.text}`} onChange={() => toggleTick(group.id, item.id, 'ready')} />
+                            {body}
+                          </label>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
-        )
       )}
       </>)}
     </section>

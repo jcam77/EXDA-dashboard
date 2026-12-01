@@ -234,7 +234,7 @@ const ChecklistPage = ({
                             Add responsible name and initials to enable final sign-off.
                         </div>
                     )}
-                    {equipment.equipment && (() => {
+                    {equipment.equipment && equipmentProgress(equipment.equipment).items > 0 && (() => {
                         const counts = equipmentProgress(equipment.equipment);
                         const travel = Boolean(equipment.equipment.travelMode);
                         const bars = travel
