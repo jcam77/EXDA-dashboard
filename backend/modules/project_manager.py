@@ -426,6 +426,9 @@ def initialize_project_structure(base_path):
         os.path.join("Procedures", "RAMS"), os.path.join("Procedures", "RAMS-Appendices"), os.path.join("Procedures", "SOPs"),
         os.path.join("Procedures", "Other-Procedures"),
     ]
+    # Reference diagrams of the campaign, one folder per tab (modules/diagrams.py).
+    from modules import diagrams
+    sub_resources += diagrams.standard_folders()
     
     all_targets = folders + sub_resources
     created = []

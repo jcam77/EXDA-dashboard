@@ -10,6 +10,7 @@ import RunOverridePanel from '../components/RunOverridePanel';
 import { rememberVersion, FILE_KINDS } from '../utils/fileVersions';
 import { applySensorTypeRules, validateSensorAgainstList } from '../utils/sensorValidation';
 import ModalPortal from '../components/ModalPortal';
+import ReferenceDiagrams from '../components/ReferenceDiagrams';
 
 const QUANTITY_OPTIONS = [
   'pressure',
@@ -155,10 +156,9 @@ const readSensorsFromStorage = (storageKey) => {
   }
 };
 
-const SensorsMappingPage = ({ projectPath = '' }) => {
+const SensorsMappingPage = ({ projectPath = '', readOnly = false }) => {
   const apiBaseUrl = getBackendBaseUrl();
   const storageKey = `exda:sensors-mapping:${projectPath || 'global'}`;
-  const sensorLocationDiagramUrl = `${import.meta.env.BASE_URL}SensorMountingLocation-000.pdf`;
 
   const initialState = useMemo(() => readSensorsFromStorage(storageKey), [storageKey]);
   const [mappingsByGroup, setMappingsByGroup] = useState(initialState.mappingsByGroup);
@@ -179,7 +179,6 @@ const SensorsMappingPage = ({ projectPath = '' }) => {
   const [editorDragging, setEditorDragging] = useState(false);
   const [coordinateOriginMode, setCoordinateOriginMode] = useState(DEFAULT_COORDINATE_ORIGIN);
   const [busyFormat, setBusyFormat] = useState('');
-  const [showMountingPreview, setShowMountingPreview] = useState(false);
   const { dialogModal, setDialogModal, showAlert, showConfirm, showPrompt } = useAppDialog();
   const editorDragRef = useRef({ mouseX: 0, mouseY: 0, startX: 0, startY: 0 });
 
@@ -1021,44 +1020,13 @@ const SensorsMappingPage = ({ projectPath = '' }) => {
         />
       </div>
 
-      <div className="w-full max-w-3xl rounded-xl border border-sidebar-border bg-card/60 p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-foreground">Sensor Mounting Location Reference</h3>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowMountingPreview((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded border border-sidebar-border bg-muted/30 px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted/60"
-            >
-              {showMountingPreview ? 'Hide Preview' : 'Preview'}
-            </button>
-            <a
-              href={sensorLocationDiagramUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded border border-sidebar-border bg-muted/30 px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted/60"
-            >
-              Open PDF
-            </a>
-            <a
-              href={sensorLocationDiagramUrl}
-              download
-              className="inline-flex items-center gap-1 rounded border border-sidebar-border bg-muted/30 px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted/60"
-            >
-              Download
-            </a>
-          </div>
-        </div>
-        {showMountingPreview && (
-          <div className="rounded-lg border border-sidebar-border overflow-hidden bg-background">
-            <iframe
-              title="Sensor mounting location reference diagram"
-              src={sensorLocationDiagramUrl}
-              className="w-full h-[260px]"
-            />
-          </div>
-        )}
-      </div>
+      <ReferenceDiagrams
+        apiBaseUrl={apiBaseUrl}
+        projectPath={projectPath}
+        section="sensors"
+        title="Sensor Reference Diagrams"
+        readOnly={readOnly}
+      />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         {[

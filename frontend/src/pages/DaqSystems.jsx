@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { HardDrive, Plus, Pencil, Trash2, Save, X } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
+import ReferenceDiagrams from '../components/ReferenceDiagrams';
 import { getBackendBaseUrl } from '../utils/backendUrl';
 import { EXDA_DISPLAY_TIME_ZONE, formatExdaClock } from '../utils/timezone';
 import UnifiedModal from '../components/UnifiedModal';
@@ -28,21 +29,8 @@ const createDefaultDaq = () => ({
 
 const normalize = (value) => String(value || '').trim().toLowerCase();
 
-const DaqSystemsPage = ({ projectPath = '' }) => {
+const DaqSystemsPage = ({ projectPath = '', readOnly = false }) => {
   const apiBaseUrl = getBackendBaseUrl();
-  const baseUrl = import.meta.env.BASE_URL || '/';
-  const daqReferenceDocs = [
-    {
-      title: 'LU-DBI Measurement Chain',
-      fileName: 'LU-DBI_MeasurementChain_v001.pdf',
-      url: `${baseUrl}LU-DBI_MeasurementChain_v001.pdf`,
-    },
-    {
-      title: 'Mixture Sampling Sub-System',
-      fileName: 'MixtureSampling_Sub-System_000.pdf',
-      url: `${baseUrl}MixtureSampling_Sub-System_000.pdf`,
-    },
-  ];
   const [daqSystems, setDaqSystems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -53,7 +41,6 @@ const DaqSystemsPage = ({ projectPath = '' }) => {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState(createDefaultDaq());
-  const [openPreviews, setOpenPreviews] = useState({});
   const { dialogModal, setDialogModal, showAlert } = useAppDialog();
 
   const validation = useMemo(() => {
@@ -232,61 +219,13 @@ const DaqSystemsPage = ({ projectPath = '' }) => {
         className="!mb-2"
       />
 
-      <div className="w-full rounded-xl border border-sidebar-border bg-card/60 p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-foreground">DAQ Reference Documents</h3>
-        </div>
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-          {daqReferenceDocs.map((doc) => (
-            <div
-              key={doc.fileName}
-              className="rounded-lg border border-sidebar-border bg-background/40 p-3"
-            >
-              <div className="mb-2 flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-foreground">{doc.title}</p>
-                  <p className="text-[11px] text-muted-foreground">{doc.fileName}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenPreviews((prev) => ({ ...prev, [doc.fileName]: !prev[doc.fileName] }))
-                    }
-                    className="inline-flex items-center gap-1 rounded border border-sidebar-border bg-muted/30 px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted/60"
-                  >
-                    {openPreviews[doc.fileName] ? 'Hide Preview' : 'Preview'}
-                  </button>
-                  <a
-                    href={doc.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded border border-sidebar-border bg-muted/30 px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted/60"
-                  >
-                    Open PDF
-                  </a>
-                  <a
-                    href={doc.url}
-                    download
-                    className="inline-flex items-center gap-1 rounded border border-sidebar-border bg-muted/30 px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted/60"
-                  >
-                    Download
-                  </a>
-                </div>
-              </div>
-              {openPreviews[doc.fileName] && (
-                <div className="overflow-hidden rounded border border-sidebar-border bg-background">
-                  <iframe
-                    title={`${doc.title} preview`}
-                    src={doc.url}
-                    className="h-[240px] w-full"
-                  />
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+      <ReferenceDiagrams
+        apiBaseUrl={apiBaseUrl}
+        projectPath={projectPath}
+        section="daq"
+        title="DAQ Reference Diagrams"
+        readOnly={readOnly}
+      />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-lg border border-sidebar-border bg-card/60 p-3">

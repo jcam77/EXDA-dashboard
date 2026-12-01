@@ -56,6 +56,7 @@ verified today, and what to improve before the calculations are extended.
 | Checklist (6.0.2) | Complete groups fold to one line (✓ n/n), incomplete groups stay open; a header click folds or opens a group for this visit only; a group folded by hand shows "N open" | [Checklist.jsx](../../frontend/src/pages/Checklist.jsx) |
 | Project Team (after 6.0.7) | Project Description gets a team: members (name, organisation, roles as free chips with 9 standard suggestions plus roles from other projects, responsibilities), days on site per campaign date (`present`/`absent`; no entry = not confirmed, never assumed), team notes. Campaign dates = every day Start..Deadline plus run Schedule Dates outside it. Stored under `team` in `Plan/project_description.json`; the file is written as `exda-project-description/2` only when it has a team, so an older EXDA refuses it instead of dropping the team on save. Beside Project Objectives when the page is ≥ 1440 px wide, else below the standard fields. The Metadata Report (CSV section, PDF page) lists the team; the "Responsible" line of every export comes from the team's Project lead / Test lead (no fixed name; "Not set" when missing) | [project_team.py](../../backend/modules/project_team.py), [ProjectTeam.jsx](../../frontend/src/components/ProjectTeam.jsx), [projectTeam.js](../../frontend/src/utils/projectTeam.js), `_export_responsible` in [state.py](../../backend/routes/state.py) |
 | Automatic reopen (after 6.0.7) | The startup resume calls `/open_project_path` before loading, so the project EXDA reopens by itself also gets missing standard folders | [WorkspacePage.jsx](../../frontend/src/features/workspace/WorkspacePage.jsx) |
+| Reference diagrams per project (after 6.0.7) | The measurement-chain, mixture-sampling and sensor-mounting PDFs were files of the app (`frontend/public/`) and every project's DAQ/Sensors tabs and exports showed them, with "Source: frontend/public/…". They are removed from the app; each project has `Diagrams/DAQ/`, `Diagrams/Sensors/`, `Diagrams/Cameras/`, `Diagrams/Gas-Mixing/` (standard folders), a panel per tab (list, preview, open folder, add file), and exports use only the project's files (every PDF page, images too) or say "None in this project". No fallback to app files | [diagrams.py](../../backend/modules/diagrams.py), [ReferenceDiagrams.jsx](../../frontend/src/components/ReferenceDiagrams.jsx), `_project_diagrams` / `_append_diagram_pages` in [state.py](../../backend/routes/state.py) |
 | Release script (6.0.2–6.0.5) | `--push-only` commits allowed changes and pushes the development branch without a release; releases and push-only ask for the commit message; each release writes its version into the user guide, the design guide and this overview (`VERSION_DOCS`) and, after 6.0.5, rebuilds the Word user guide (python-docx, test-built before `main` is touched) | [versioning.sh](../../versioning.sh), [VERSIONING.md](../../VERSIONING.md) |
 
 ---
@@ -216,7 +217,8 @@ Sizes are lines of code (tracked files, November 2026).
 | [routes/ai.py](../../backend/routes/ai.py) | 2 040 | AiRA assistant (Ollama), repository context |
 | [routes/calculation_api_routes.py](../../backend/routes/calculation_api_routes.py) | 607 | `/analyze`, `/analyze_pressure`, `/analyze_vent`, `/analyze_ewt`, `/preview_multichannel`, `/aggregate_plot`, `/calculate_gas_mix`, `/calculation_verification` |
 | [routes/projects.py](../../backend/routes/projects.py) | 453 | Create, open, rename, copy, delete, list projects (with capability terms); default projects folder created next to the app; projects overview and plan summary; folder listing for the picker; default projects folder |
-| [routes/project_description.py](../../backend/routes/project_description.py) | 108 | `/get_project_description`, `/save_project_description`, `/project_description_suggestions` |
+| [routes/project_description.py](../../backend/routes/project_description.py) | 143 | `/get_project_description`, `/save_project_description`, `/project_description_suggestions` |
+| [routes/diagrams.py](../../backend/routes/diagrams.py), [modules/diagrams.py](../../backend/modules/diagrams.py) | 49, 153 | `/list_diagrams`, `/add_diagram`: reference diagrams in `Diagrams/<tab>/` (never replaces a file; lock-checked; logged) |
 | [modules/project_manager.py](../../backend/modules/project_manager.py) | 594 | Project folder structure, project marker, plan save/load, status |
 | [modules/pressure_analysis.py](../../backend/modules/pressure_analysis.py) | 580 | Pressure processing chain and metrics (pMax, tMax, impulse), vent time |
 | [modules/project_store.py](../../backend/modules/project_store.py) | 579 | Atomic writes, history copies, change log, content versions (409), project lock (423) |
@@ -379,6 +381,9 @@ EXDA-Projects/[<group folder>/]<project>/
 ├── Clean_Data/, CFD_Data/, Literature/, aiChat/
 ├── Procedures/      RAMS/, RAMS-Appendices/, SOPs/ (campaign safety documents),
 │                    Other-Procedures/ (facility rules, manuals, permits, …)
+├── Diagrams/        DAQ/, Sensors/, Cameras/, Gas-Mixing/: reference diagrams of
+│                    the campaign's setup (PDF/PNG/JPG), shown in the tabs and
+│                    put into the exports in file-name order
 ├── Reports/         daq_systems.json, sensors_mapping.json, cameras_mapping.json,
 │                    gas_mixing.json, checklist_state.json, checklist_runs.json,
 │                    exported reports <project>_<kind>_<YYYY-MM-DD_HHMMSS>.{pdf,csv}
@@ -712,7 +717,7 @@ table.
 
 | Suite | Files | Tests | Notes |
 | --- | --- | ---: | --- |
-| Backend unittest | 21 in [backend/tests/](../../backend/tests) | 198 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
+| Backend unittest | 22 in [backend/tests/](../../backend/tests) | 208 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
 | Frontend vitest | 20 in [frontend/tests/](../../frontend/tests) | 105 | Gas-mixing logic, technical skills list, Windows paths, units (incl. trigger detection), peak formatting, capabilities cloud, picker start folder, run data files, mappings, versions, formatting, path crumbs, Project Description, Project Team |
 | End-to-end | 2 in [tests/e2e/](../../tests/e2e) | 19 | Playwright; start their own app on 5055/5175 with a temporary projects folder (a running EXDA is not used); need Playwright's Chromium (`npx playwright install chromium`) |
 | Guide media | [docs/EXDA-User-Guide/tools/](../EXDA-User-Guide/tools) | – | Not a test, but it clicks through every MVP tab on synthetic data, so a broken flow shows up when the media are regenerated |

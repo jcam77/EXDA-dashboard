@@ -8,6 +8,7 @@ import { useAppDialog } from '../hooks/useAppDialog';
 import RunOverridePanel from '../components/RunOverridePanel';
 import { baseVersionFor, rememberVersion, FILE_KINDS } from '../utils/fileVersions';
 import ModalPortal from '../components/ModalPortal';
+import ReferenceDiagrams from '../components/ReferenceDiagrams';
 
 const COORDINATE_UNIT_OPTIONS = ['m', 'mm'];
 const DEFAULT_COORDINATE_ORIGIN = '((0,0,0)) is defined at the centre of the internal back wall, at floor level. Positions are measured from this point inside the chamber.';
@@ -202,7 +203,7 @@ const validateCameraAgainstList = (camera, allCameras, currentId = null) => {
   return { errors, warnings };
 };
 
-const CamerasMappingPage = ({ projectPath = '' }) => {
+const CamerasMappingPage = ({ projectPath = '', readOnly = false }) => {
   const apiBaseUrl = getBackendBaseUrl();
   const storageKey = `exda:cameras-mapping:${projectPath || 'global'}`;
   const initialState = useMemo(() => readCamerasFromStorage(storageKey), [storageKey]);
@@ -910,6 +911,14 @@ const CamerasMappingPage = ({ projectPath = '' }) => {
           itemLabel="cameras"
         />
       </div>
+
+      <ReferenceDiagrams
+        apiBaseUrl={apiBaseUrl}
+        projectPath={projectPath}
+        section="cameras"
+        title="Camera Reference Diagrams"
+        readOnly={readOnly}
+      />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[

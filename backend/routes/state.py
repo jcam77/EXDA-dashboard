@@ -24,9 +24,6 @@ RUN_NAME_ORDER_RE = re.compile(r"^(.*)-(\d+)(?:-([Rr])(\d+))?$")
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 PDF_INSTITUTE_LOGO = os.path.join(REPO_ROOT, "frontend", "public", "institute_logo-LightMode.png")
 PDF_UNIVERSITY_LOGO = os.path.join(REPO_ROOT, "frontend", "public", "university_logo-LightMode.png")
-SENSOR_MAPPING_REFERENCE_PDF = os.path.join(REPO_ROOT, "frontend", "public", "SensorMountingLocation-000.pdf")
-DAQ_MEASUREMENT_CHAIN_REFERENCE_PDF = os.path.join(REPO_ROOT, "frontend", "public", "LU-DBI_MeasurementChain_v001.pdf")
-DAQ_MIXTURE_SAMPLING_REFERENCE_PDF = os.path.join(REPO_ROOT, "frontend", "public", "MixtureSampling_Sub-System_000.pdf")
 DAQ_SYSTEMS_FILENAME = "daq_systems.json"
 SENSORS_MAPPING_FILENAME = "sensors_mapping.json"
 CAMERAS_MAPPING_FILENAME = "cameras_mapping.json"
@@ -716,20 +713,72 @@ def _resolve_pdf_logos():
     }
 
 
-def _resolve_sensor_mapping_reference_pdf():
-    return SENSOR_MAPPING_REFERENCE_PDF if os.path.exists(SENSOR_MAPPING_REFERENCE_PDF) else None
+def _project_diagrams(project_root, section):
+    """(diagrams, folder) from the project's Diagrams/<section>/ for an export.
+
+    Only the project's own diagrams are used; there is no fallback to files in
+    the app, so an export never shows a diagram that is not part of the project.
+    """
+    from modules import diagrams
+    folder = diagrams.folder_rel(section)
+    try:
+        return diagrams.list_diagrams(project_root, section)["diagrams"], folder
+    except Exception:
+        return [], folder
 
 
-def _resolve_daq_reference_pdfs():
-    references = [
-        ("LU-DBI Measurement Chain", DAQ_MEASUREMENT_CHAIN_REFERENCE_PDF),
-        ("Mixture Sampling Sub-System", DAQ_MIXTURE_SAMPLING_REFERENCE_PDF),
-    ]
-    existing = []
-    for title, path in references:
-        if os.path.exists(path):
-            existing.append({"title": title, "path": path})
-    return existing
+def _diagram_reference_lines(diagram_info):
+    """Header lines naming the diagrams in the export (or that there are none)."""
+    items, folder = diagram_info or ([], "Diagrams")
+    if not items:
+        return [f"None in this project ({folder}/)"]
+    return [f"{item['title']} ({item['path']})" for item in items]
+
+
+MAX_DIAGRAM_PAGES = 20  # pages of one diagram PDF put into an export
+
+
+def _append_diagram_pages(doc, fitz_module, diagram_info, heading, draw_logo, x0=24, top_y=92):
+    """Add one page per diagram page (every page of a PDF, or the image), in file-name order."""
+    items, _folder = diagram_info or ([], "")
+    width, height = 842, 595
+    image_rect = fitz_module.Rect(40, top_y + 28, 802, 570)
+
+    def _new_page(title, source):
+        page = doc.new_page(width=width, height=height)
+        draw_logo(page)
+        page.insert_text((x0, top_y), title, fontname="courier-bold", fontsize=10, color=(0, 0, 0))
+        page.insert_text((x0, top_y + 14), f"Source: {source}", fontname="courier", fontsize=8.5, color=(0, 0, 0))
+        return page
+
+    for item in items:
+        title = f"{heading} - {item['title']}"
+        try:
+            if item.get("kind") == "pdf":
+                src = fitz_module.open(item["absPath"])
+                try:
+                    count = len(src)
+                finally:
+                    src.close()
+                shown = min(count, MAX_DIAGRAM_PAGES)
+                for index in range(shown):
+                    png = _render_pdf_page_png(fitz_module, item["absPath"], index, max_width_px=1400, max_height_px=1000)
+                    label = f"{title} (page {index + 1} of {count})" if count > 1 else title
+                    page = _new_page(label, item["path"])
+                    page.insert_image(image_rect, stream=png, keep_proportion=True, overlay=True)
+                if count > shown:
+                    page = _new_page(title, item["path"])
+                    page.insert_text((x0, top_y + 40), f"Pages {shown + 1} to {count} are not included; see the file.",
+                                     fontname="courier", fontsize=9, color=(0, 0, 0))
+            else:
+                pixmap = fitz_module.Pixmap(item["absPath"])  # read first: a damaged image gives no empty page
+                page = _new_page(title, item["path"])
+                page.insert_image(image_rect, pixmap=pixmap, keep_proportion=True, overlay=True)
+        except Exception as exc:
+            # Say so on the page instead of leaving the diagram out silently.
+            page = _new_page(title, item["path"])
+            page.insert_text((x0, top_y + 40), f"This diagram could not be shown: {exc}",
+                             fontname="courier", fontsize=9, color=(0.6, 0, 0))
 
 
 def _metadata_file_candidates(project_root, filename):
@@ -750,9 +799,14 @@ def _resolve_existing_metadata_file(project_root, filename):
 
 def _render_pdf_first_page_png(fitz_module, pdf_path, max_width_px=1400, max_height_px=1000):
     """Render first page of a PDF to a bounded-size PNG bytes payload."""
+    return _render_pdf_page_png(fitz_module, pdf_path, 0, max_width_px, max_height_px)
+
+
+def _render_pdf_page_png(fitz_module, pdf_path, page_index, max_width_px=1400, max_height_px=1000):
+    """Render one page of a PDF to a bounded-size PNG bytes payload."""
     ref_doc = fitz_module.open(pdf_path)
     try:
-        ref_page = ref_doc.load_page(0)
+        ref_page = ref_doc.load_page(page_index)
         rect = ref_page.rect
         width = max(float(rect.width or 1.0), 1.0)
         height = max(float(rect.height or 1.0), 1.0)
@@ -1331,7 +1385,7 @@ def normalize_daq_name(value):
     return str(value or "").strip().lower()
 
 
-def _write_daq_csv(rows, target_path, project_name=None, responsible=None):
+def _write_daq_csv(rows, target_path, project_name=None, responsible=None, diagram_info=None):
     headers = [
         "DAQ System Name",
         "Measured Quantity",
@@ -1346,18 +1400,14 @@ def _write_daq_csv(rows, target_path, project_name=None, responsible=None):
         "Active",
         "Notes",
     ]
-    reference_pdfs = _resolve_daq_reference_pdfs()
     with open(target_path, "w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(["Export Type", "DAQ Systems"])
         writer.writerow(["Project", str(project_name or "-")])
         writer.writerow(["Responsible", _responsible_or_missing(responsible)])
         writer.writerow(["Total DAQ Systems", str(len(rows))])
-        if reference_pdfs:
-            for item in reference_pdfs:
-                writer.writerow(["Reference PDF", f"{item['title']}: {os.path.relpath(item['path'], REPO_ROOT)}"])
-        else:
-            writer.writerow(["Reference PDF", "Not found"])
+        for line in _diagram_reference_lines(diagram_info):
+            writer.writerow(["Reference Diagram", line])
         writer.writerow(["Generated At", datetime.now().strftime("%Y-%m-%d %H:%M:%S")])
         writer.writerow([])
         writer.writerow(headers)
@@ -1378,7 +1428,7 @@ def _write_daq_csv(rows, target_path, project_name=None, responsible=None):
             ])
 
 
-def _write_daq_pdf(project_name, rows, target_path, responsible=None):
+def _write_daq_pdf(project_name, rows, target_path, responsible=None, diagram_info=None):
     try:
         import fitz  # PyMuPDF
     except Exception as exc:
@@ -1410,7 +1460,6 @@ def _write_daq_pdf(project_name, rows, target_path, responsible=None):
     y = top_content_y
     line_h = 12
     logo_paths = _resolve_pdf_logos()
-    reference_pdfs = _resolve_daq_reference_pdfs()
 
     def _draw_logo(page_obj):
         try:
@@ -1449,11 +1498,8 @@ def _write_daq_pdf(project_name, rows, target_path, responsible=None):
     _write_line(f"Project: {str(project_name or '-')}")
     _write_line(f"Responsible: {_responsible_or_missing(responsible)}")
     _write_line(f"Total DAQ Systems: {len(rows)}")
-    if reference_pdfs:
-        for item in reference_pdfs:
-            _write_line(f"Reference PDF: {item['title']} ({os.path.relpath(item['path'], REPO_ROOT)})")
-    else:
-        _write_line("Reference PDF: Not found")
+    for line in _diagram_reference_lines(diagram_info):
+        _write_line(f"Reference Diagram: {line}")
     _write_line(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     _write_line("")
 
@@ -1501,30 +1547,7 @@ def _write_daq_pdf(project_name, rows, target_path, responsible=None):
             )
             _write_line(line)
 
-    for item in reference_pdfs:
-        try:
-            ref_png = _render_pdf_first_page_png(
-                fitz,
-                item["path"],
-                max_width_px=1400,
-                max_height_px=1000,
-            )
-
-            page = doc.new_page(width=842, height=595)
-            _draw_logo(page)
-            page.insert_text((x0, top_content_y), f"DAQ Reference Diagram - {item['title']}", fontname="courier-bold", fontsize=10, color=(0, 0, 0))
-            page.insert_text(
-                (x0, top_content_y + 14),
-                f"Source: {os.path.relpath(item['path'], REPO_ROOT)}",
-                fontname="courier",
-                fontsize=8.5,
-                color=(0, 0, 0),
-            )
-            image_rect = fitz.Rect(40, top_content_y + 28, 802, 570)
-            page.insert_image(image_rect, stream=ref_png, keep_proportion=True, overlay=True)
-        except Exception:
-            # Keep export robust even if rendering a reference diagram fails.
-            continue
+    _append_diagram_pages(doc, fitz, diagram_info, "DAQ Reference Diagram", _draw_logo, x0=x0, top_y=top_content_y)
 
     total_pages = len(doc)
     for page_index, page_obj in enumerate(doc, start=1):
@@ -1681,7 +1704,7 @@ def _build_sensors_export_rows(mappings_by_group, group_notes=None, group_names=
     return rows
 
 
-def _write_sensors_csv(rows, target_path, project_name=None, responsible=None):
+def _write_sensors_csv(rows, target_path, project_name=None, responsible=None, diagram_info=None):
     headers = [
         "Group",
         "Sensor ID",
@@ -1710,12 +1733,6 @@ def _write_sensors_csv(rows, target_path, project_name=None, responsible=None):
         if not bool(row.get("is_reference_only")) and str(row.get("sensor_id") or "").strip() and str(row.get("sensor_id") or "").strip() != "-"
     }
     total_sensors = len(unique_sensor_ids)
-    reference_pdf = _resolve_sensor_mapping_reference_pdf()
-    reference_display = (
-        os.path.relpath(reference_pdf, REPO_ROOT)
-        if reference_pdf
-        else "Not found (expected: frontend/public/SensorMountingLocation-000.pdf)"
-    )
     with open(target_path, "w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(["Export Type", "Sensors Mapping"])
@@ -1724,7 +1741,8 @@ def _write_sensors_csv(rows, target_path, project_name=None, responsible=None):
         writer.writerow(["Total Groups", str(total_groups)])
         writer.writerow(["Total Sensor IDs", str(total_sensors)])
         writer.writerow(["Total Sensor Mappings", str(total_mappings)])
-        writer.writerow(["Sensor Mounting Reference File", reference_display])
+        for line in _diagram_reference_lines(diagram_info):
+            writer.writerow(["Reference Diagram", line])
         writer.writerow(["Generated At", datetime.now().strftime("%Y-%m-%d %H:%M:%S")])
         writer.writerow([])
         previous_group = None
@@ -1764,7 +1782,7 @@ def _write_sensors_csv(rows, target_path, project_name=None, responsible=None):
             writer.writerow([f"Group Reference Note ({previous_group})", previous_group_note])
 
 
-def _write_sensors_pdf(project_name, rows, target_path, responsible=None):
+def _write_sensors_pdf(project_name, rows, target_path, responsible=None, diagram_info=None):
     try:
         import fitz  # PyMuPDF
     except Exception as exc:
@@ -1796,7 +1814,6 @@ def _write_sensors_pdf(project_name, rows, target_path, responsible=None):
     y = top_content_y
     line_h = 12
     logo_paths = _resolve_pdf_logos()
-    reference_pdf = _resolve_sensor_mapping_reference_pdf()
 
     def _draw_logo(page_obj):
         try:
@@ -1846,10 +1863,8 @@ def _write_sensors_pdf(project_name, rows, target_path, responsible=None):
     _write_line(f"Total Groups: {total_groups}")
     _write_line(f"Total Sensor IDs: {total_sensors}")
     _write_line(f"Total Sensor Mappings: {total_mappings}")
-    _write_line(
-        "Sensor Mounting Reference File: "
-        + (os.path.relpath(reference_pdf, REPO_ROOT) if reference_pdf else "Not found")
-    )
+    for line in _diagram_reference_lines(diagram_info):
+        _write_line(f"Reference Diagram: {line}")
     _write_line(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     _write_line("")
 
@@ -1922,30 +1937,7 @@ def _write_sensors_pdf(project_name, rows, target_path, responsible=None):
     if previous_group and previous_group_note:
         _write_line(f"Group Reference Note: {previous_group_note}")
 
-    if reference_pdf:
-        try:
-            ref_png = _render_pdf_first_page_png(
-                fitz,
-                reference_pdf,
-                max_width_px=1400,
-                max_height_px=1000,
-            )
-
-            page = doc.new_page(width=842, height=595)
-            _draw_logo(page)
-            page.insert_text((x0, top_content_y), "Sensor Mounting Reference Diagram", fontname="courier-bold", fontsize=10, color=(0, 0, 0))
-            page.insert_text(
-                (x0, top_content_y + 14),
-                f"Source: {os.path.relpath(reference_pdf, REPO_ROOT)}",
-                fontname="courier",
-                fontsize=8.5,
-                color=(0, 0, 0),
-            )
-            image_rect = fitz.Rect(40, top_content_y + 28, 802, 570)
-            page.insert_image(image_rect, stream=ref_png, keep_proportion=True, overlay=True)
-        except Exception:
-            # Keep export robust even if rendering the diagram fails.
-            pass
+    _append_diagram_pages(doc, fitz, diagram_info, "Sensor Reference Diagram", _draw_logo, x0=x0, top_y=top_content_y)
 
     total_pages = len(doc)
     for page_index, page_obj in enumerate(doc, start=1):
@@ -2181,7 +2173,7 @@ def _build_cameras_export_rows(mappings_by_group, group_notes=None, group_names=
     return rows
 
 
-def _write_cameras_csv(rows, target_path, project_name=None, responsible=None):
+def _write_cameras_csv(rows, target_path, project_name=None, responsible=None, diagram_info=None):
     headers = [
         "Group",
         "Camera ID",
@@ -2225,6 +2217,8 @@ def _write_cameras_csv(rows, target_path, project_name=None, responsible=None):
         writer.writerow(["Total Groups", str(total_groups)])
         writer.writerow(["Total Camera IDs", str(len(unique_camera_ids))])
         writer.writerow(["Total Camera Mappings", str(total_mappings)])
+        for line in _diagram_reference_lines(diagram_info):
+            writer.writerow(["Reference Diagram", line])
         writer.writerow(["Generated At", _now_display_str(include_seconds=True)])
         writer.writerow([])
         previous_group = None
@@ -2272,7 +2266,7 @@ def _write_cameras_csv(rows, target_path, project_name=None, responsible=None):
             writer.writerow([f"Group Reference Note ({previous_group})", previous_group_note])
 
 
-def _write_cameras_pdf(project_name, rows, target_path, responsible=None):
+def _write_cameras_pdf(project_name, rows, target_path, responsible=None, diagram_info=None):
     try:
         import fitz  # PyMuPDF
     except Exception as exc:
@@ -2337,6 +2331,8 @@ def _write_cameras_pdf(project_name, rows, target_path, responsible=None):
     _write_line(f"Total Groups: {total_groups}")
     _write_line(f"Total Camera IDs: {len(unique_camera_ids)}")
     _write_line(f"Total Camera Mappings: {total_mappings}")
+    for line in _diagram_reference_lines(diagram_info):
+        _write_line(f"Reference Diagram: {line}")
     _write_line(f"Generated: {_now_display_str(include_seconds=True)}")
     _write_line("")
 
@@ -2420,6 +2416,8 @@ def _write_cameras_pdf(project_name, rows, target_path, responsible=None):
 
     if previous_group and previous_group_note:
         _write_line(f"Group Reference Note: {previous_group_note}")
+
+    _append_diagram_pages(doc, fitz, diagram_info, "Camera Reference Diagram", _draw_logo, x0=x0, top_y=top_content_y)
 
     total_pages = len(doc)
     for page_index, page_obj in enumerate(doc, start=1):
@@ -2602,7 +2600,7 @@ def _gas_mixing_shared_setup(rows):
     return summary, varies
 
 
-def _write_gas_mixing_csv(rows, target_path, project_name=None, verification_meta=None, responsible=None):
+def _write_gas_mixing_csv(rows, target_path, project_name=None, verification_meta=None, responsible=None, diagram_info=None):
     verification = _normalize_gas_verification_meta(verification_meta)
     shared_setup, shared_varies = _gas_mixing_shared_setup(rows)
 
@@ -2669,6 +2667,8 @@ def _write_gas_mixing_csv(rows, target_path, project_name=None, verification_met
         writer.writerow(["Project", str(project_name or "-")])
         writer.writerow(["Responsible", _responsible_or_missing(responsible)])
         writer.writerow(["Total Records", str(len(rows))])
+        for line in _diagram_reference_lines(diagram_info):
+            writer.writerow(["Reference Diagram", line])
         writer.writerow(["Generated At", _now_display_str(include_seconds=True)])
         writer.writerow(["MATLAB Verified", "Yes" if verification.get("isMatlabVerified") else "No"])
         writer.writerow(["Verification Reference File A", str(verification.get("verificationRefFileA") or "-")])
@@ -2742,7 +2742,7 @@ def _write_gas_mixing_csv(rows, target_path, project_name=None, verification_met
                 ])
 
 
-def _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=None, responsible=None):
+def _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=None, responsible=None, diagram_info=None):
     try:
         import fitz  # PyMuPDF
     except Exception as exc:
@@ -2807,6 +2807,8 @@ def _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=Non
     _write_line(f"Project: {str(project_name or '-')}")
     _write_line(f"Responsible: {_responsible_or_missing(responsible)}")
     _write_line(f"Total Records: {len(rows)}")
+    for line in _diagram_reference_lines(diagram_info):
+        _write_line(f"Reference Diagram: {line}")
     verification = _normalize_gas_verification_meta(verification_meta)
     _write_line(f"Generated: {_now_display_str(include_seconds=True)}")
     _write_line(f"MATLAB Verified: {'Yes' if verification.get('isMatlabVerified') else 'No'}")
@@ -2946,6 +2948,8 @@ def _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=Non
             setup_columns,
             _setup_row_values,
         )
+
+    _append_diagram_pages(doc, fitz, diagram_info, "Gas Mixing Reference Diagram", _draw_logo, x0=x0, top_y=top_content_y)
 
     total_pages = len(doc)
     for page_index, page_obj in enumerate(doc, start=1):
@@ -4688,7 +4692,7 @@ def _load_team_for_report(project_root, plan_payload):
 
 
 def _write_metadata_sections_csv(target_path, project_name, plan_payload, daq_payload, sensors_payload, cameras_payload, gas_payload,
-                                 team_report=None, responsible=None):
+                                 team_report=None, responsible=None, diagram_infos=None):
     team_rows, team_dates, team_notes = team_report or ([], [], "")
     plan_rows = _build_plan_export_rows(plan_payload.get("experiments"), plan_payload.get("meta"))
     plan_meta = plan_payload.get("meta") if isinstance(plan_payload.get("meta"), dict) else {}
@@ -4713,6 +4717,9 @@ def _write_metadata_sections_csv(target_path, project_name, plan_payload, daq_pa
         writer.writerow(["Responsible", _responsible_or_missing(responsible)])
         writer.writerow(["Generated At", _now_display_str(include_seconds=True)])
         writer.writerow(["Sections", "Project Team, Plan, DAQ Systems, Sensors Mapping, Cameras Mapping, Gas Mixing"])
+        for label, info in (diagram_infos or {}).items():
+            for line in _diagram_reference_lines(info):
+                writer.writerow([f"Reference Diagram ({label})", line])
         writer.writerow([])
 
         from modules import project_team
@@ -5063,6 +5070,12 @@ def export_metadata_report_artifact():
                 gas_payload=gas_payload,
                 team_report=team_report,
                 responsible=responsible,
+                diagram_infos={
+                    "DAQ Systems": _project_diagrams(project_root, "daq"),
+                    "Sensors Mapping": _project_diagrams(project_root, "sensors"),
+                    "Cameras Mapping": _project_diagrams(project_root, "cameras"),
+                    "Gas Mixing": _project_diagrams(project_root, "gas_mixing"),
+                },
             )
             return jsonify({"success": True, "path": target_path, "format": "csv"})
 
@@ -5105,19 +5118,19 @@ def export_metadata_report_artifact():
             if not ok:
                 return jsonify({"success": False, "error": result}), 500
 
-            ok, result = _write_daq_pdf(project_name, daq_rows, daq_pdf, responsible=responsible)
+            ok, result = _write_daq_pdf(project_name, daq_rows, daq_pdf, responsible=responsible, diagram_info=_project_diagrams(project_root, "daq"))
             if not ok:
                 return jsonify({"success": False, "error": result}), 500
 
-            ok, result = _write_sensors_pdf(project_name, sensors_rows, sensors_pdf, responsible=responsible)
+            ok, result = _write_sensors_pdf(project_name, sensors_rows, sensors_pdf, responsible=responsible, diagram_info=_project_diagrams(project_root, "sensors"))
             if not ok:
                 return jsonify({"success": False, "error": result}), 500
 
-            ok, result = _write_cameras_pdf(project_name, cameras_rows, cameras_pdf, responsible=responsible)
+            ok, result = _write_cameras_pdf(project_name, cameras_rows, cameras_pdf, responsible=responsible, diagram_info=_project_diagrams(project_root, "cameras"))
             if not ok:
                 return jsonify({"success": False, "error": result}), 500
 
-            ok, result = _write_gas_mixing_pdf(project_name, gas_rows, gas_pdf, gas_payload.get("verificationMeta"), responsible=responsible)
+            ok, result = _write_gas_mixing_pdf(project_name, gas_rows, gas_pdf, gas_payload.get("verificationMeta"), responsible=responsible, diagram_info=_project_diagrams(project_root, "gas_mixing"))
             if not ok:
                 return jsonify({"success": False, "error": result}), 500
 
@@ -5230,10 +5243,10 @@ def export_daq_artifact():
     rows = _build_daq_export_rows(daq_systems)
     try:
         if export_format == "csv":
-            _write_daq_csv(rows, target_path, project_name=project_name, responsible=_export_responsible(project_root))
+            _write_daq_csv(rows, target_path, project_name=project_name, responsible=_export_responsible(project_root), diagram_info=_project_diagrams(project_root, "daq"))
             return jsonify({"success": True, "path": target_path, "format": "csv", "rows": len(rows)})
 
-        ok, result = _write_daq_pdf(project_name, rows, target_path, responsible=_export_responsible(project_root))
+        ok, result = _write_daq_pdf(project_name, rows, target_path, responsible=_export_responsible(project_root), diagram_info=_project_diagrams(project_root, "daq"))
         if not ok:
             return jsonify({"success": False, "error": result}), 500
         return jsonify({"success": True, "path": result, "format": "pdf", "rows": len(rows)})
@@ -5276,10 +5289,10 @@ def export_sensors_mapping_artifact():
     )
     try:
         if export_format == "csv":
-            _write_sensors_csv(rows, target_path, project_name=project_name, responsible=_export_responsible(project_root))
+            _write_sensors_csv(rows, target_path, project_name=project_name, responsible=_export_responsible(project_root), diagram_info=_project_diagrams(project_root, "sensors"))
             return jsonify({"success": True, "path": target_path, "format": "csv", "rows": len(rows)})
 
-        ok, result = _write_sensors_pdf(project_name, rows, target_path, responsible=_export_responsible(project_root))
+        ok, result = _write_sensors_pdf(project_name, rows, target_path, responsible=_export_responsible(project_root), diagram_info=_project_diagrams(project_root, "sensors"))
         if not ok:
             return jsonify({"success": False, "error": result}), 500
         return jsonify({"success": True, "path": result, "format": "pdf", "rows": len(rows)})
@@ -5322,10 +5335,10 @@ def export_cameras_mapping_artifact():
     )
     try:
         if export_format == "csv":
-            _write_cameras_csv(rows, target_path, project_name=project_name, responsible=_export_responsible(project_root))
+            _write_cameras_csv(rows, target_path, project_name=project_name, responsible=_export_responsible(project_root), diagram_info=_project_diagrams(project_root, "cameras"))
             return jsonify({"success": True, "path": target_path, "format": "csv", "rows": len(rows)})
 
-        ok, result = _write_cameras_pdf(project_name, rows, target_path, responsible=_export_responsible(project_root))
+        ok, result = _write_cameras_pdf(project_name, rows, target_path, responsible=_export_responsible(project_root), diagram_info=_project_diagrams(project_root, "cameras"))
         if not ok:
             return jsonify({"success": False, "error": result}), 500
         return jsonify({"success": True, "path": result, "format": "pdf", "rows": len(rows)})
@@ -5363,10 +5376,10 @@ def export_gas_mixing_artifact():
     rows = _build_gas_mixing_export_rows(records)
     try:
         if export_format == "csv":
-            _write_gas_mixing_csv(rows, target_path, project_name=project_name, verification_meta=verification_meta, responsible=_export_responsible(project_root))
+            _write_gas_mixing_csv(rows, target_path, project_name=project_name, verification_meta=verification_meta, responsible=_export_responsible(project_root), diagram_info=_project_diagrams(project_root, "gas_mixing"))
             return jsonify({"success": True, "path": target_path, "format": "csv", "rows": len(rows)})
 
-        ok, result = _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=verification_meta, responsible=_export_responsible(project_root))
+        ok, result = _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=verification_meta, responsible=_export_responsible(project_root), diagram_info=_project_diagrams(project_root, "gas_mixing"))
         if not ok:
             return jsonify({"success": False, "error": result}), 500
         return jsonify({"success": True, "path": result, "format": "pdf", "rows": len(rows)})

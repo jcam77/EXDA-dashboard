@@ -1945,7 +1945,7 @@ const WorkspacePage = () => {
               {activeTab === 'daq_systems' && FLAGS.ENABLE_PLAN && (
                   <SafeComponent>
                       <Suspense fallback={<TabFallback />}>
-                          <DaqSystemsPage key={projectPath || 'global'} projectPath={projectPath} />
+                          <DaqSystemsPage key={projectPath || 'global'} projectPath={projectPath} readOnly={isReadOnly} />
                       </Suspense>
                   </SafeComponent>
               )}
@@ -1953,7 +1953,7 @@ const WorkspacePage = () => {
               {activeTab === 'sensors_mapping' && FLAGS.ENABLE_PLAN && (
                   <SafeComponent>
                       <Suspense fallback={<TabFallback />}>
-                          <SensorsMappingPage key={projectPath || 'global'} projectPath={projectPath} />
+                          <SensorsMappingPage key={projectPath || 'global'} projectPath={projectPath} readOnly={isReadOnly} />
                       </Suspense>
                   </SafeComponent>
               )}
@@ -1961,7 +1961,7 @@ const WorkspacePage = () => {
               {activeTab === 'cameras_mapping' && FLAGS.ENABLE_PLAN && (
                   <SafeComponent>
                       <Suspense fallback={<TabFallback />}>
-                          <CamerasMappingPage key={projectPath || 'global'} projectPath={projectPath} />
+                          <CamerasMappingPage key={projectPath || 'global'} projectPath={projectPath} readOnly={isReadOnly} />
                       </Suspense>
                   </SafeComponent>
               )}
@@ -1971,6 +1971,7 @@ const WorkspacePage = () => {
                       <Suspense fallback={<TabFallback />}>
                           <GasMixingPage 
                               projectPath={projectPath} 
+                              readOnly={isReadOnly}
                               experiments={experiments}
                               checklistState={checklistState} 
                               setChecklistState={setChecklistState} 

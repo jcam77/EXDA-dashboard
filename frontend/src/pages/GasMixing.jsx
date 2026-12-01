@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import ReferenceDiagrams from '../components/ReferenceDiagrams';
 import { FlaskConical, Beaker, ClipboardCheck, Gauge, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { getBackendBaseUrl } from '../utils/backendUrl';
 import { EXDA_DISPLAY_TIME_ZONE, formatExdaClock, formatExdaDateTime } from '../utils/timezone';
@@ -145,7 +146,7 @@ const hasNonZeroValue = (value) => {
   return numeric !== null && Math.abs(numeric) > 1e-12;
 };
 
-const GasMixingPage = ({ projectPath, experiments = [] }) => {
+const GasMixingPage = ({ projectPath, experiments = [], readOnly = false }) => {
   const apiBaseUrl = getBackendBaseUrl();
 
   const [records, setRecords] = useState([]);
@@ -1358,6 +1359,13 @@ const GasMixingPage = ({ projectPath, experiments = [] }) => {
           </table>
         </div>
       </div>
+      <ReferenceDiagrams
+        apiBaseUrl={apiBaseUrl}
+        projectPath={projectPath}
+        section="gas_mixing"
+        title="Gas Mixing Reference Diagrams"
+        readOnly={readOnly}
+      />
       <UnifiedModal modal={dialogModal} setModal={setDialogModal} />
     </div>
   );

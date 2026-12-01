@@ -271,6 +271,11 @@ def build_main(projects: Path) -> None:
               ["1. Check the chamber is closed", "2. Start the MFC", "3. Monitor the BGA reading"])
     write_pdf(root / "Procedures" / "RAMS-Appendices" / "Appendix-A-Emergency-card.pdf", "Appendix A: Emergency card",
               ["Emergency stop: control desk", "Assembly point: car park"])
+    # Reference diagrams belong to the project (Diagrams/<tab>/), synthetic here.
+    write_pdf(root / "Diagrams" / "DAQ" / "01_Demo-Measurement-Chain.pdf", "Demo measurement chain",
+              ["Pressure sensor -> charge amplifier -> DAQ-1 -> computer", "Trigger: ignition signal on DAQ-1 / A6"])
+    write_pdf(root / "Diagrams" / "Sensors" / "01_Demo-Sensor-Positions.pdf", "Demo sensor positions",
+              ["P1-P5 on the chamber walls, 0.45 m above the floor", "Trigger at the ignition source"])
 
 
 def build_group(projects: Path) -> None:

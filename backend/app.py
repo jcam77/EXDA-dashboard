@@ -22,6 +22,7 @@ from routes.calculation_api_routes import calculation_api_bp
 from routes.ai import ai_bp
 from routes.literature import literature_bp
 from routes.project_description import project_description_bp
+from routes.diagrams import diagrams_bp
 
 app = Flask(__name__)
 
@@ -105,6 +106,7 @@ app.register_blueprint(calculation_api_bp)
 app.register_blueprint(ai_bp)
 app.register_blueprint(literature_bp)
 app.register_blueprint(project_description_bp)
+app.register_blueprint(diagrams_bp)
 
 
 @app.route('/exda_health', methods=['GET'])

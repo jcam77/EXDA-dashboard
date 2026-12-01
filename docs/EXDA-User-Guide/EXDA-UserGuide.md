@@ -179,6 +179,8 @@ EXDA-Projects/
     ├── Literature/         papers for the project
     ├── Procedures/         RAMS, RAMS appendices and SOPs for the campaign, and
     │                       Other-Procedures (facility rules, manuals, permits)
+    ├── Diagrams/           reference diagrams of the setup, one folder per tab:
+    │                       DAQ/, Sensors/, Cameras/, Gas-Mixing/
     └── History/            earlier versions of every saved file and a change log
 ```
 
@@ -382,8 +384,26 @@ all folders are renamed or none.
 
 In **DAQ Systems**, click **Add DAQ**, fill in name, measured quantity, vendor,
 model, serial number, sampling rate, channel count and calibration details, and
-click **Save DAQ**. The list can be exported as CSV or PDF, and reference
-documents (for example the measurement chain) can be previewed or downloaded.
+click **Save DAQ**. The list can be exported as CSV or PDF.
+
+**Reference diagrams** (for example the measurement chain or the mixture
+sampling system) belong to the project: they are the files in the project's
+`Diagrams/DAQ/` folder, not files in the app, so each campaign keeps the
+diagrams of the setup it actually used. The same panel is on **Sensors
+Mapping** (`Diagrams/Sensors/`, e.g. the sensor mounting positions), **Cameras
+Mapping** (`Diagrams/Cameras/`, e.g. a camera layout to repeat) and **Gas
+Mixing** (`Diagrams/Gas-Mixing/`).
+
+- **Add file** copies a PDF, PNG or JPG into that folder; **Open folder** opens
+  it on the computer, so you can also copy files there yourself and click
+  **Refresh**. A tab can have several diagrams.
+- They are listed, and put into the exports, in file-name order: start the
+  names with a number (`01_Measurement-Chain.pdf`, `02_Mixture-Sampling.pdf`)
+  to set the order. Every page of a PDF is included in the PDF export.
+- Adding never replaces a file: a file with the same name is refused, so give a
+  new version a new name (for example `…_v002.pdf`).
+- An export of a tab without diagrams says *None in this project
+  (Diagrams/…/)*; EXDA never puts in a diagram from elsewhere.
 
 ![DAQ Systems](images/06-daq-systems.png)
 
