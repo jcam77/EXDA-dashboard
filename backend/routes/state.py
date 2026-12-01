@@ -818,7 +818,7 @@ def _build_plan_export_rows(experiments, plan_meta=None):
     return rows
 
 
-def _write_plan_csv(rows, target_path, plan_name=None, plan_meta=None):
+def _write_plan_csv(rows, target_path, plan_name=None, plan_meta=None, responsible=None):
     headers = [
         "Run Name", "Group", "Group Description", "Status", "Done", "Preparation", "Schedule", "Planned Date", "Planned Day",
         "H2 (%)", "H2 Injected (g)", "MFC Flow (SLPM)", "Ignition", "Vent", "Pressure P0 (Pa)", "Temperature T0 (K)",
@@ -828,7 +828,7 @@ def _write_plan_csv(rows, target_path, plan_name=None, plan_meta=None):
     with open(target_path, "w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(["Plan Name", str(plan_name or "Experiment Plan")])
-        writer.writerow(["Responsible Researcher", "PhD Student Javier I. Camacho"])
+        writer.writerow(["Responsible", _responsible_or_missing(responsible)])
         writer.writerow(["Objective", str((plan_meta or {}).get("objective") or "-")])
         writer.writerow(["Start Date", str((plan_meta or {}).get("startDate") or "-")])
         writer.writerow(["Deadline", str((plan_meta or {}).get("deadline") or "-")])
@@ -1157,7 +1157,7 @@ def _draw_plan_overview_page(fitz, doc, plan_name, plan_meta, rows, draw_logo):
             page.insert_text((group_legend_x, group_legend_y), f"+{hidden_groups} more", fontname="courier", fontsize=6.2, color=muted)
 
 
-def _write_plan_pdf(plan_name, plan_meta, rows, target_path):
+def _write_plan_pdf(plan_name, plan_meta, rows, target_path, responsible=None):
     try:
         import fitz  # PyMuPDF
     except Exception as exc:
@@ -1209,7 +1209,7 @@ def _write_plan_pdf(plan_name, plan_meta, rows, target_path):
 
     page.insert_text((x0, y), f"EXDA Plan Export - {plan_name or 'Experiment Plan'}", fontname="courier-bold", fontsize=18, color=(0, 0, 0))
     y += 22
-    _write_line("Responsible Researcher: PhD Student Javier I. Camacho")
+    _write_line(f"Responsible: {_responsible_or_missing(responsible)}")
     _write_line(f"Objective: {str((plan_meta or {}).get('objective') or '-')}")
     _write_line(f"Start: {str((plan_meta or {}).get('startDate') or '-')} | Deadline: {str((plan_meta or {}).get('deadline') or '-')}")
     _write_line(f"Total Experiments: {len(rows)}")
@@ -1331,7 +1331,7 @@ def normalize_daq_name(value):
     return str(value or "").strip().lower()
 
 
-def _write_daq_csv(rows, target_path, project_name=None):
+def _write_daq_csv(rows, target_path, project_name=None, responsible=None):
     headers = [
         "DAQ System Name",
         "Measured Quantity",
@@ -1351,7 +1351,7 @@ def _write_daq_csv(rows, target_path, project_name=None):
         writer = csv.writer(handle)
         writer.writerow(["Export Type", "DAQ Systems"])
         writer.writerow(["Project", str(project_name or "-")])
-        writer.writerow(["Responsible Researcher", "PhD Student Javier I. Camacho"])
+        writer.writerow(["Responsible", _responsible_or_missing(responsible)])
         writer.writerow(["Total DAQ Systems", str(len(rows))])
         if reference_pdfs:
             for item in reference_pdfs:
@@ -1378,7 +1378,7 @@ def _write_daq_csv(rows, target_path, project_name=None):
             ])
 
 
-def _write_daq_pdf(project_name, rows, target_path):
+def _write_daq_pdf(project_name, rows, target_path, responsible=None):
     try:
         import fitz  # PyMuPDF
     except Exception as exc:
@@ -1447,7 +1447,7 @@ def _write_daq_pdf(project_name, rows, target_path):
     page.insert_text((x0, y), "EXDA DAQ Systems Export", fontname="courier-bold", fontsize=18, color=(0, 0, 0))
     y += 22
     _write_line(f"Project: {str(project_name or '-')}")
-    _write_line("Responsible Researcher: PhD Student Javier I. Camacho")
+    _write_line(f"Responsible: {_responsible_or_missing(responsible)}")
     _write_line(f"Total DAQ Systems: {len(rows)}")
     if reference_pdfs:
         for item in reference_pdfs:
@@ -1681,7 +1681,7 @@ def _build_sensors_export_rows(mappings_by_group, group_notes=None, group_names=
     return rows
 
 
-def _write_sensors_csv(rows, target_path, project_name=None):
+def _write_sensors_csv(rows, target_path, project_name=None, responsible=None):
     headers = [
         "Group",
         "Sensor ID",
@@ -1720,7 +1720,7 @@ def _write_sensors_csv(rows, target_path, project_name=None):
         writer = csv.writer(handle)
         writer.writerow(["Export Type", "Sensors Mapping"])
         writer.writerow(["Project", str(project_name or "-")])
-        writer.writerow(["Responsible Researcher", "PhD Student Javier I. Camacho"])
+        writer.writerow(["Responsible", _responsible_or_missing(responsible)])
         writer.writerow(["Total Groups", str(total_groups)])
         writer.writerow(["Total Sensor IDs", str(total_sensors)])
         writer.writerow(["Total Sensor Mappings", str(total_mappings)])
@@ -1764,7 +1764,7 @@ def _write_sensors_csv(rows, target_path, project_name=None):
             writer.writerow([f"Group Reference Note ({previous_group})", previous_group_note])
 
 
-def _write_sensors_pdf(project_name, rows, target_path):
+def _write_sensors_pdf(project_name, rows, target_path, responsible=None):
     try:
         import fitz  # PyMuPDF
     except Exception as exc:
@@ -1842,7 +1842,7 @@ def _write_sensors_pdf(project_name, rows, target_path):
     page.insert_text((x0, y), "EXDA Sensors Mapping Export", fontname="courier-bold", fontsize=18, color=(0, 0, 0))
     y += 22
     _write_line(f"Project: {str(project_name or '-')}")
-    _write_line("Responsible Researcher: PhD Student Javier I. Camacho")
+    _write_line(f"Responsible: {_responsible_or_missing(responsible)}")
     _write_line(f"Total Groups: {total_groups}")
     _write_line(f"Total Sensor IDs: {total_sensors}")
     _write_line(f"Total Sensor Mappings: {total_mappings}")
@@ -2181,7 +2181,7 @@ def _build_cameras_export_rows(mappings_by_group, group_notes=None, group_names=
     return rows
 
 
-def _write_cameras_csv(rows, target_path, project_name=None):
+def _write_cameras_csv(rows, target_path, project_name=None, responsible=None):
     headers = [
         "Group",
         "Camera ID",
@@ -2221,7 +2221,7 @@ def _write_cameras_csv(rows, target_path, project_name=None):
         writer = csv.writer(handle)
         writer.writerow(["Export Type", "Cameras Mapping"])
         writer.writerow(["Project", str(project_name or "-")])
-        writer.writerow(["Responsible Researcher", "PhD Student Javier I. Camacho"])
+        writer.writerow(["Responsible", _responsible_or_missing(responsible)])
         writer.writerow(["Total Groups", str(total_groups)])
         writer.writerow(["Total Camera IDs", str(len(unique_camera_ids))])
         writer.writerow(["Total Camera Mappings", str(total_mappings)])
@@ -2272,7 +2272,7 @@ def _write_cameras_csv(rows, target_path, project_name=None):
             writer.writerow([f"Group Reference Note ({previous_group})", previous_group_note])
 
 
-def _write_cameras_pdf(project_name, rows, target_path):
+def _write_cameras_pdf(project_name, rows, target_path, responsible=None):
     try:
         import fitz  # PyMuPDF
     except Exception as exc:
@@ -2333,7 +2333,7 @@ def _write_cameras_pdf(project_name, rows, target_path):
     page.insert_text((x0, y), "EXDA Cameras Mapping Export", fontname="courier-bold", fontsize=18, color=(0, 0, 0))
     y += 22
     _write_line(f"Project: {str(project_name or '-')}")
-    _write_line("Responsible Researcher: PhD Student Javier I. Camacho")
+    _write_line(f"Responsible: {_responsible_or_missing(responsible)}")
     _write_line(f"Total Groups: {total_groups}")
     _write_line(f"Total Camera IDs: {len(unique_camera_ids)}")
     _write_line(f"Total Camera Mappings: {total_mappings}")
@@ -2602,7 +2602,7 @@ def _gas_mixing_shared_setup(rows):
     return summary, varies
 
 
-def _write_gas_mixing_csv(rows, target_path, project_name=None, verification_meta=None):
+def _write_gas_mixing_csv(rows, target_path, project_name=None, verification_meta=None, responsible=None):
     verification = _normalize_gas_verification_meta(verification_meta)
     shared_setup, shared_varies = _gas_mixing_shared_setup(rows)
 
@@ -2667,7 +2667,7 @@ def _write_gas_mixing_csv(rows, target_path, project_name=None, verification_met
         writer = csv.writer(handle)
         writer.writerow(["Export Type", "Gas Mixing"])
         writer.writerow(["Project", str(project_name or "-")])
-        writer.writerow(["Responsible Researcher", "PhD Student Javier I. Camacho"])
+        writer.writerow(["Responsible", _responsible_or_missing(responsible)])
         writer.writerow(["Total Records", str(len(rows))])
         writer.writerow(["Generated At", _now_display_str(include_seconds=True)])
         writer.writerow(["MATLAB Verified", "Yes" if verification.get("isMatlabVerified") else "No"])
@@ -2742,7 +2742,7 @@ def _write_gas_mixing_csv(rows, target_path, project_name=None, verification_met
                 ])
 
 
-def _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=None):
+def _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=None, responsible=None):
     try:
         import fitz  # PyMuPDF
     except Exception as exc:
@@ -2805,7 +2805,7 @@ def _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=Non
     page.insert_text((x0, y), "EXDA Gas Mixing Export", fontname="courier-bold", fontsize=18, color=(0, 0, 0))
     y += 22
     _write_line(f"Project: {str(project_name or '-')}")
-    _write_line("Responsible Researcher: PhD Student Javier I. Camacho")
+    _write_line(f"Responsible: {_responsible_or_missing(responsible)}")
     _write_line(f"Total Records: {len(rows)}")
     verification = _normalize_gas_verification_meta(verification_meta)
     _write_line(f"Generated: {_now_display_str(include_seconds=True)}")
@@ -4665,7 +4665,31 @@ def _load_gas_mixing_payload(project_root):
         return {"path": file_path, "records": [], "verificationMeta": _normalize_gas_verification_meta({})}
 
 
-def _write_metadata_sections_csv(target_path, project_name, plan_payload, daq_payload, sensors_payload, cameras_payload, gas_payload):
+def _export_responsible(project_root):
+    """Responsible people for export headers, from the project team ('' when none)."""
+    from modules import project_description, project_team
+    description = project_description.load_quietly(project_root) or {}
+    return project_team.responsible_text(description.get("team"))
+
+
+def _responsible_or_missing(responsible):
+    from modules import project_team
+    return responsible or project_team.RESPONSIBLE_MISSING
+
+
+def _load_team_for_report(project_root, plan_payload):
+    """(team rows, campaign dates, team notes) for the Metadata Report; empty when there is no team."""
+    from modules import project_description, project_team
+    description = project_description.load_quietly(project_root) or {}
+    team = description.get("team") or project_team.empty_team()
+    meta = plan_payload.get("meta") if isinstance(plan_payload.get("meta"), dict) else {}
+    dates, _source = project_team.campaign_dates(plan_payload.get("experiments"), meta)
+    return project_team.export_rows(team, dates), dates, team.get("notes", "")
+
+
+def _write_metadata_sections_csv(target_path, project_name, plan_payload, daq_payload, sensors_payload, cameras_payload, gas_payload,
+                                 team_report=None, responsible=None):
+    team_rows, team_dates, team_notes = team_report or ([], [], "")
     plan_rows = _build_plan_export_rows(plan_payload.get("experiments"), plan_payload.get("meta"))
     plan_meta = plan_payload.get("meta") if isinstance(plan_payload.get("meta"), dict) else {}
     group_objectives = plan_meta.get("groupObjectives") if isinstance(plan_meta.get("groupObjectives"), dict) else {}
@@ -4686,9 +4710,26 @@ def _write_metadata_sections_csv(target_path, project_name, plan_payload, daq_pa
         writer = csv.writer(handle)
         writer.writerow(["Export Type", "Metadata Report"])
         writer.writerow(["Project", str(project_name or "-")])
-        writer.writerow(["Responsible Researcher", "PhD Student Javier I. Camacho"])
+        writer.writerow(["Responsible", _responsible_or_missing(responsible)])
         writer.writerow(["Generated At", _now_display_str(include_seconds=True)])
-        writer.writerow(["Sections", "Plan, DAQ Systems, Sensors Mapping, Cameras Mapping, Gas Mixing"])
+        writer.writerow(["Sections", "Project Team, Plan, DAQ Systems, Sensors Mapping, Cameras Mapping, Gas Mixing"])
+        writer.writerow([])
+
+        from modules import project_team
+        writer.writerow(["[TAB] Project Team"])
+        writer.writerow(["Campaign Dates", ", ".join(team_dates) or "-"])
+        writer.writerow([
+            "#", "Name", "Organisation", "Roles", "Days On Site", "Present", "Absent",
+            "Not Confirmed", "Responsibilities",
+        ])
+        for row in team_rows:
+            writer.writerow([
+                row["position"], row["name"], row["organisation"], row["roles"], row["days_summary"],
+                row["present"], row["absent"], row["unconfirmed"], row["responsibilities"],
+            ])
+        if not team_rows:
+            writer.writerow(["-", "No team members recorded"])
+        writer.writerow(["Team Notes", team_notes or "-"])
         writer.writerow([])
 
         writer.writerow(["[TAB] Plan"])
@@ -4921,6 +4962,63 @@ def _write_metadata_sections_csv(target_path, project_name, plan_payload, daq_pa
             ])
 
 
+def _add_team_pages(doc, project_name, team_rows, team_dates, team_notes):
+    """Append the Project Team page(s) to the Metadata Report PDF (A4 landscape, like the cover)."""
+    from modules import project_team
+    width, height, left, bottom = 842, 595, 36, 560
+    page, y = None, 0
+
+    def new_page():
+        nonlocal page, y
+        page = doc.new_page(width=width, height=height)
+        page.insert_text((left, 54), "Project Team", fontname="courier-bold", fontsize=16, color=(0, 0, 0))
+        page.insert_text((left, 74), f"Project: {project_name}", fontname="courier", fontsize=10, color=(0, 0, 0))
+        y = 100
+
+    def line(text, bold=False, size=9.5, indent=0, gap=12):
+        nonlocal y
+        if y > bottom:
+            new_page()
+        page.insert_text((left + indent, y), text, fontname="courier-bold" if bold else "courier",
+                         fontsize=size, color=(0, 0, 0))
+        y += gap
+
+    def wrapped(label, text, indent=14, width_chars=110):
+        lines = textwrap.wrap(f"{label}{text}", width=width_chars, break_long_words=False,
+                              break_on_hyphens=False, subsequent_indent=" " * len(label)) or [label]
+        for part in lines:
+            line(part, indent=indent)
+
+    new_page()
+    dates_text = ", ".join(team_dates) or "-"
+    wrapped("Campaign dates: ", dates_text, indent=0, width_chars=120)
+    y += 6
+    if not team_rows:
+        line("No team members recorded.")
+    for row in team_rows:
+        if y > bottom - 60:
+            new_page()
+        heading = f"{row['position']}. {row['name']}"
+        if row["organisation"]:
+            heading += f"  ({row['organisation']})"
+        line(heading, bold=True, size=10, gap=13)
+        wrapped("Roles: ", row["roles"] or "-")
+        if team_dates:
+            wrapped("Days on site: ", f"{row['days_summary']}  Present: {row['present'] or '-'}")
+            if row["absent"]:
+                wrapped("Absent: ", row["absent"])
+            if row["unconfirmed"]:
+                wrapped("Not confirmed: ", row["unconfirmed"])
+        if row["responsibilities"]:
+            for index, paragraph in enumerate(row["responsibilities"].splitlines() or [""]):
+                wrapped("Responsibilities: " if index == 0 else " " * 18, paragraph.strip())
+        y += 8
+    y += 4
+    line("Team notes:", bold=True, size=10, gap=13)
+    for paragraph in (team_notes or "-").splitlines() or ["-"]:
+        wrapped("", paragraph.strip(), indent=14)
+
+
 @state_bp.route('/export_metadata_report_artifact', methods=['POST'])
 def export_metadata_report_artifact():
     """Export consolidated metadata report artifact (CSV or merged PDF) into Reports folder."""
@@ -4950,6 +5048,8 @@ def export_metadata_report_artifact():
     sensors_payload = _load_sensors_mapping_payload(project_root)
     cameras_payload = _load_cameras_mapping_payload(project_root)
     gas_payload = _load_gas_mixing_payload(project_root)
+    team_report = _load_team_for_report(project_root, plan_payload)
+    responsible = _export_responsible(project_root)
 
     try:
         if export_format == "csv":
@@ -4961,6 +5061,8 @@ def export_metadata_report_artifact():
                 sensors_payload=sensors_payload,
                 cameras_payload=cameras_payload,
                 gas_payload=gas_payload,
+                team_report=team_report,
+                responsible=responsible,
             )
             return jsonify({"success": True, "path": target_path, "format": "csv"})
 
@@ -4998,23 +5100,24 @@ def export_metadata_report_artifact():
                 plan_payload.get("meta") if isinstance(plan_payload.get("meta"), dict) else {},
                 plan_rows,
                 plan_pdf,
+                responsible=responsible,
             )
             if not ok:
                 return jsonify({"success": False, "error": result}), 500
 
-            ok, result = _write_daq_pdf(project_name, daq_rows, daq_pdf)
+            ok, result = _write_daq_pdf(project_name, daq_rows, daq_pdf, responsible=responsible)
             if not ok:
                 return jsonify({"success": False, "error": result}), 500
 
-            ok, result = _write_sensors_pdf(project_name, sensors_rows, sensors_pdf)
+            ok, result = _write_sensors_pdf(project_name, sensors_rows, sensors_pdf, responsible=responsible)
             if not ok:
                 return jsonify({"success": False, "error": result}), 500
 
-            ok, result = _write_cameras_pdf(project_name, cameras_rows, cameras_pdf)
+            ok, result = _write_cameras_pdf(project_name, cameras_rows, cameras_pdf, responsible=responsible)
             if not ok:
                 return jsonify({"success": False, "error": result}), 500
 
-            ok, result = _write_gas_mixing_pdf(project_name, gas_rows, gas_pdf, gas_payload.get("verificationMeta"))
+            ok, result = _write_gas_mixing_pdf(project_name, gas_rows, gas_pdf, gas_payload.get("verificationMeta"), responsible=responsible)
             if not ok:
                 return jsonify({"success": False, "error": result}), 500
 
@@ -5044,8 +5147,8 @@ def export_metadata_report_artifact():
             cover.insert_text((36, 54), "EXDA Metadata Report", fontname="courier-bold", fontsize=18, color=(0, 0, 0))
             cover.insert_text((36, 84), f"Project: {project_name}", fontname="courier", fontsize=10, color=(0, 0, 0))
             cover.insert_text((36, 100), f"Generated: {_now_display_str(include_seconds=True)}", fontname="courier", fontsize=10, color=(0, 0, 0))
-            cover.insert_text((36, 130), "Includes: Plan, DAQ Systems, Sensors Mapping, Cameras Mapping, Gas Mixing", fontname="courier", fontsize=10, color=(0, 0, 0))
-            cover.insert_text((36, 146), "Responsible Researcher: PhD Student Javier I. Camacho", fontname="courier", fontsize=10, color=(0, 0, 0))
+            cover.insert_text((36, 130), "Includes: Project Team, Plan, DAQ Systems, Sensors Mapping, Cameras Mapping, Gas Mixing", fontname="courier", fontsize=10, color=(0, 0, 0))
+            cover.insert_text((36, 146), f"Responsible: {_responsible_or_missing(responsible)}", fontname="courier", fontsize=10, color=(0, 0, 0))
 
             objective_y = 176
             cover.insert_text((36, objective_y), "Project Objective:", fontname="courier-bold", fontsize=10, color=(0, 0, 0))
@@ -5066,6 +5169,8 @@ def export_metadata_report_artifact():
                 for line in wrapped:
                     cover.insert_text((36, objective_y), line, fontname="courier", fontsize=9.5, color=(0, 0, 0))
                     objective_y += 12
+
+            _add_team_pages(merged, project_name, *team_report)
 
             for section_path in [plan_pdf, daq_pdf, sensors_pdf, cameras_pdf, gas_pdf]:
                 if not os.path.exists(section_path):
@@ -5125,10 +5230,10 @@ def export_daq_artifact():
     rows = _build_daq_export_rows(daq_systems)
     try:
         if export_format == "csv":
-            _write_daq_csv(rows, target_path, project_name=project_name)
+            _write_daq_csv(rows, target_path, project_name=project_name, responsible=_export_responsible(project_root))
             return jsonify({"success": True, "path": target_path, "format": "csv", "rows": len(rows)})
 
-        ok, result = _write_daq_pdf(project_name, rows, target_path)
+        ok, result = _write_daq_pdf(project_name, rows, target_path, responsible=_export_responsible(project_root))
         if not ok:
             return jsonify({"success": False, "error": result}), 500
         return jsonify({"success": True, "path": result, "format": "pdf", "rows": len(rows)})
@@ -5171,10 +5276,10 @@ def export_sensors_mapping_artifact():
     )
     try:
         if export_format == "csv":
-            _write_sensors_csv(rows, target_path, project_name=project_name)
+            _write_sensors_csv(rows, target_path, project_name=project_name, responsible=_export_responsible(project_root))
             return jsonify({"success": True, "path": target_path, "format": "csv", "rows": len(rows)})
 
-        ok, result = _write_sensors_pdf(project_name, rows, target_path)
+        ok, result = _write_sensors_pdf(project_name, rows, target_path, responsible=_export_responsible(project_root))
         if not ok:
             return jsonify({"success": False, "error": result}), 500
         return jsonify({"success": True, "path": result, "format": "pdf", "rows": len(rows)})
@@ -5217,10 +5322,10 @@ def export_cameras_mapping_artifact():
     )
     try:
         if export_format == "csv":
-            _write_cameras_csv(rows, target_path, project_name=project_name)
+            _write_cameras_csv(rows, target_path, project_name=project_name, responsible=_export_responsible(project_root))
             return jsonify({"success": True, "path": target_path, "format": "csv", "rows": len(rows)})
 
-        ok, result = _write_cameras_pdf(project_name, rows, target_path)
+        ok, result = _write_cameras_pdf(project_name, rows, target_path, responsible=_export_responsible(project_root))
         if not ok:
             return jsonify({"success": False, "error": result}), 500
         return jsonify({"success": True, "path": result, "format": "pdf", "rows": len(rows)})
@@ -5258,10 +5363,10 @@ def export_gas_mixing_artifact():
     rows = _build_gas_mixing_export_rows(records)
     try:
         if export_format == "csv":
-            _write_gas_mixing_csv(rows, target_path, project_name=project_name, verification_meta=verification_meta)
+            _write_gas_mixing_csv(rows, target_path, project_name=project_name, verification_meta=verification_meta, responsible=_export_responsible(project_root))
             return jsonify({"success": True, "path": target_path, "format": "csv", "rows": len(rows)})
 
-        ok, result = _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=verification_meta)
+        ok, result = _write_gas_mixing_pdf(project_name, rows, target_path, verification_meta=verification_meta, responsible=_export_responsible(project_root))
         if not ok:
             return jsonify({"success": False, "error": result}), 500
         return jsonify({"success": True, "path": result, "format": "pdf", "rows": len(rows)})
@@ -5299,10 +5404,10 @@ def export_plan_artifact():
     rows = _build_plan_export_rows(experiments, plan_meta)
     try:
         if export_format == "csv":
-            _write_plan_csv(rows, target_path, plan_name=plan_name, plan_meta=plan_meta)
+            _write_plan_csv(rows, target_path, plan_name=plan_name, plan_meta=plan_meta, responsible=_export_responsible(project_root))
             return jsonify({"success": True, "path": target_path, "format": "csv", "rows": len(rows)})
 
-        ok, result = _write_plan_pdf(plan_name, plan_meta, rows, target_path)
+        ok, result = _write_plan_pdf(plan_name, plan_meta, rows, target_path, responsible=_export_responsible(project_root))
         if not ok:
             return jsonify({"success": False, "error": result}), 500
         return jsonify({"success": True, "path": result, "format": "pdf", "rows": len(rows)})

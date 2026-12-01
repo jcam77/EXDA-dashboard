@@ -1,4 +1,5 @@
 // Helpers for the Project Description tab (see backend/modules/project_description.py).
+import { teamProblem } from './projectTeam';
 
 export const cloneDescription = (description) => JSON.parse(JSON.stringify(description || { standard: {}, extra: [] }));
 
@@ -52,7 +53,7 @@ export const descriptionProblem = (description, fields = []) => {
     if (seen.has(label.toLowerCase())) return `There is already a field called "${label}".`;
     seen.add(label.toLowerCase());
   }
-  return '';
+  return teamProblem(description?.team);
 };
 
 // How many standard fields have something in them.

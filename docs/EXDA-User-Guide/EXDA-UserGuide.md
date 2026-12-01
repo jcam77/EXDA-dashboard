@@ -41,7 +41,7 @@ needed to prepare, run and document a campaign, in this order:
 
 | Tab                                                   | What it is for                                                                                            |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| **Project Description**                         | What the project is: objective, dates, and standard fields that describe it the same way in every project |
+| **Project Description**                         | What the project is: objective, dates, standard fields that describe it the same way in every project, and the project team |
 | **Checklist**                                   | Safety and pre-test checks, signed off, and the project's safety procedures                               |
 | **Plan**                                        | The runs of the campaign, their status and details                                                        |
 | **DAQ Systems**                                 | The data acquisition systems used                                                                         |
@@ -252,6 +252,41 @@ type part of a name or category (for example *imag* or *CAD*) and pick a skill.
   example in a project from another team. It is kept as it is.
 
 ![Technical skills picked from the team's list](images/03-technical-skills.png)
+
+**Project Team** lists who takes part, their roles and the days they are on
+site. On a wide screen it is shown beside Project Objectives; on a smaller screen
+it is below the standard fields.
+
+- Click **Add member** and type the name (required). Organisation and
+  responsibilities (what the person normally does) are optional.
+- **Roles**: pick from the suggestions (Project lead, Test lead, Safety officer,
+  DAQ operator, Gas handling, Camera operator, First aider, Technician,
+  Student/observer, and roles used in your other projects) or type your own and
+  press **Enter**. A person can have several roles.
+- **Days on site** lists every day from **Start** to **Deadline**, plus any run
+  Schedule Date outside them, in the same date format (for example
+  `Mon 2026-06-29`). A new member is marked present (✓) on all of them; click a
+  day to mark the person absent (–) and click again to undo. A day added later,
+  for example when you move the Deadline, shows **?** until you confirm it:
+  EXDA never assumes someone was there. **Mark all present** sets every day at
+  once.
+- Each member is a row that folds: folded, it shows the name, the roles and, if
+  the person missed days, a badge such as *4 of 5 days*. Click the row to open
+  or fold it. EXDA remembers which rows are open.
+- **Order**: drag a row by its handle (⠿), or point at it and use the ↑ ↓
+  arrows. The order is kept, for example to list the test lead first.
+- **Team notes**: write role swaps and visitors here, for example
+  *2026-07-02: A. Hansen absent; M. Larsen covered Safety officer*. Write a swap
+  once here rather than in two people's rows.
+- Two members with the same name give a warning only, as they can be different
+  people.
+
+The team, the days on site and the team notes are part of the **Metadata
+Report** (see [section 14](#14-report)), so each exported report records who
+was on the team. The **Responsible** line at the top of every export (Plan,
+DAQ, mapping, gas mixing and metadata report) names the members with the role
+**Project lead** and then **Test lead**. If nobody has either role, the line
+says *Not set*: give someone one of these roles before you export.
 
 **Extra fields** are for things only this project needs (for example the vent
 configuration or the ignition source): click **Add field**, give it a name and a
@@ -518,7 +553,11 @@ can be the same for several runs of one session.
 ## 14. Report
 
 Open **Report** and click **Export PDF** or **Export CSV**. The metadata report
-combines plan, DAQ systems, sensors and cameras mapping and gas mixing.
+combines the project team (with the days on site and team notes), plan, DAQ
+systems, sensors and cameras mapping and gas mixing.
+
+Export the metadata report at the end of each test day: the dated file is a
+record of that day that later edits do not change.
 
 Reports are saved in the project's `Reports/` folder with the date **and time** in
 the file name (e.g. `…_Metadata_Report_2026-12-01_143205.pdf`), so an earlier

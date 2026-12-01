@@ -17,7 +17,7 @@ const readRoots = () => {
 // fields, and suggestions for the tag fields from the user's other projects.
 export const useProjectDescription = (apiBaseUrl, projectPath) => {
   const [state, setState] = useState({
-    loading: true, error: '', description: null, fields: [], source: '', updatedAt: '',
+    loading: true, error: '', description: null, fields: [], source: '', updatedAt: '', teamRoles: [],
   });
   const [suggestions, setSuggestions] = useState({});
   const [skills, setSkills] = useState({ catalog: null, error: '' });
@@ -25,7 +25,7 @@ export const useProjectDescription = (apiBaseUrl, projectPath) => {
 
   const load = useCallback(async () => {
     if (!apiBaseUrl || !projectPath) {
-      setState({ loading: false, error: '', description: null, fields: [], source: '', updatedAt: '' });
+      setState({ loading: false, error: '', description: null, fields: [], source: '', updatedAt: '', teamRoles: [] });
       return;
     }
     setState((prev) => ({ ...prev, loading: true, error: '' }));
@@ -36,12 +36,12 @@ export const useProjectDescription = (apiBaseUrl, projectPath) => {
       rememberVersion(projectPath, FILE_KINDS.projectDescription, data.version);
       setState({
         loading: false, error: '', description: data.description, fields: data.fields || [],
-        source: data.source, updatedAt: data.updatedAt || '',
+        source: data.source, updatedAt: data.updatedAt || '', teamRoles: data.teamRoles || [],
       });
     } catch (error) {
       setState({
         loading: false, error: error.message || 'Could not load the project description',
-        description: null, fields: [], source: '', updatedAt: '',
+        description: null, fields: [], source: '', updatedAt: '', teamRoles: [],
       });
     }
   }, [apiBaseUrl, projectPath]);

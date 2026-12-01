@@ -9,8 +9,16 @@ Two kinds of fields:
 - extra: fields a project adds for itself (label + text). They are kept and
   shown, but are not used to compare projects.
 
+- team: the project team (members, roles, days on site, notes), see
+  modules/project_team.py.
+
 The objective and free-text description stay in the experiment plan and are
 only shown next to this description, so they are edited in one place.
+
+Schema: a file with a team is written as exda-project-description/2, so an
+older EXDA (which only knows /1 and would drop the team when saving) refuses
+it instead of losing the team. A file without a team stays /1, so older
+versions can still open it.
 """
 
 from __future__ import annotations
@@ -19,8 +27,12 @@ import json
 import os
 import re
 
+from modules import project_team
+
 DESCRIPTION_FILENAME = "project_description.json"
 SCHEMA = "exda-project-description/1"
+SCHEMA_WITH_TEAM = "exda-project-description/2"
+KNOWN_SCHEMAS = (SCHEMA, SCHEMA_WITH_TEAM)
 
 # Order = order on screen. "tags": short terms; "text": free text.
 STANDARD_FIELDS = (
@@ -68,7 +80,13 @@ def empty_description():
         "schema": SCHEMA,
         "standard": {field["id"]: ([] if field["kind"] == "tags" else "") for field in STANDARD_FIELDS},
         "extra": [],
+        "team": project_team.empty_team(),
     }
+
+
+def schema_for(description):
+    """The schema to write: /2 only when the description has a team."""
+    return SCHEMA_WITH_TEAM if project_team.has_content((description or {}).get("team")) else SCHEMA
 
 
 def _clean_text(value, what, limit=MAX_TEXT):
@@ -139,6 +157,11 @@ def validate(payload):
         labels.add(label.lower())
         clean["extra"].append({"id": field_id, "label": label,
                                "value": _clean_text(item.get("value"), f'Field "{label}"')})
+    try:
+        clean["team"] = project_team.validate(payload.get("team"))
+    except project_team.TeamError as exc:
+        raise DescriptionError(str(exc)) from exc
+    clean["schema"] = schema_for(clean)
     return clean
 
 
@@ -155,7 +178,7 @@ def load(project_root):
             data = json.load(handle)
     except (OSError, ValueError) as exc:
         raise DescriptionError(f"Plan/{DESCRIPTION_FILENAME} cannot be read ({exc}).") from exc
-    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+    if not isinstance(data, dict) or data.get("schema") not in KNOWN_SCHEMAS:
         raise DescriptionError(f"Plan/{DESCRIPTION_FILENAME} is not an EXDA project description.")
     try:
         description = validate(data)
@@ -196,4 +219,5 @@ def search_text(description):
         parts.extend(value if isinstance(value, list) else [value])
     for item in description.get("extra", []):
         parts.extend([item.get("label", ""), item.get("value", "")])
+    parts.append(project_team.search_text(description.get("team")))
     return " ".join(part for part in parts if part)

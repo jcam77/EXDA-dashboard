@@ -108,7 +108,9 @@ const TagInput = ({ value = [], onChange, suggestions = [], placeholder = '', di
             >
               <span className="truncate">{item.value}</span>
               <span className="shrink-0 text-[11px] text-muted-foreground">
-                {item.count} {item.count === 1 ? 'project' : 'projects'}
+                {item.count > 0
+                  ? `${item.count} ${item.count === 1 ? 'project' : 'projects'}`
+                  : (item.note || '')}
               </span>
             </li>
           ))}

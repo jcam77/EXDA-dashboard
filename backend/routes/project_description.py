@@ -6,7 +6,7 @@ from collections import Counter
 from flask import Blueprint, jsonify, request
 
 from modules import project_description as pd
-from modules import project_manager, project_store, skills_catalog
+from modules import project_manager, project_store, project_team, skills_catalog
 from routes.projects import _projects_root_default, find_projects
 from routes.state import _base_version, _now_display_str, _store_error_response
 
@@ -37,6 +37,7 @@ def get_project_description():
         "updatedAt": loaded.get("updatedAt", ""),
         "version": project_store.file_version(pd.description_path(project_root)),
         "fields": list(pd.STANDARD_FIELDS),
+        "teamRoles": list(project_team.STANDARD_ROLES),
         "plan": _plan_text(project_root),
     })
 
@@ -79,8 +80,10 @@ def project_description_suggestions():
     roots.append(_projects_root_default())
     if current:
         roots.append(os.path.dirname(current))
-    counters = {field_id: Counter() for field_id in pd.TAG_FIELD_IDS}
-    spelling = {field_id: {} for field_id in pd.TAG_FIELD_IDS}
+    # "team_roles": roles given to team members in other projects.
+    keys = (*pd.TAG_FIELD_IDS, "team_roles")
+    counters = {key: Counter() for key in keys}
+    spelling = {key: {} for key in keys}
     seen = set()
     for root in roots:
         if not os.path.isdir(root):
@@ -98,6 +101,12 @@ def project_description_suggestions():
                     key = tag.lower()
                     counters[field_id][key] += 1
                     spelling[field_id].setdefault(key, tag)  # first spelling seen is kept
+            # A role counts once per project, however many members have it.
+            roles = {role.lower(): role for member in (description.get("team") or {}).get("members") or []
+                     for role in member.get("roles") or []}
+            for key, role in roles.items():
+                counters["team_roles"][key] += 1
+                spelling["team_roles"].setdefault(key, role)
     suggestions = {
         field_id: [
             {"value": spelling[field_id][key], "count": count}

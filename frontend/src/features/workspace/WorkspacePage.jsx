@@ -1919,6 +1919,7 @@ const WorkspacePage = () => {
                               readOnly={isReadOnly}
                               planMeta={planMeta}
                               setPlanMeta={setPlanMeta}
+                              experiments={experiments}
                               saveRef={descriptionSaveRef}
                           />
                       </Suspense>

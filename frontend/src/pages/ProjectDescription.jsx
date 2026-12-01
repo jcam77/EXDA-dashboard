@@ -1,24 +1,44 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutList, Plus, ScrollText, SquarePen, Target, Trash2 } from 'lucide-react';
 import IsoDateInput from '../components/IsoDateInput';
 import PageHeader from '../components/PageHeader';
+import ProjectTeam from '../components/ProjectTeam';
 import SkillPicker from '../components/SkillPicker';
 import TagInput from '../components/TagInput';
 import { useProjectDescription } from '../hooks/useProjectDescription';
 import {
   cloneDescription, descriptionProblem, filledCount, newExtraId, sameDescription,
 } from '../utils/projectDescription';
+import { campaignDates, roleSuggestions } from '../utils/projectTeam';
 
 const SECTION_HEADING = 'text-lg font-bold tracking-tight uppercase';
 const INPUT = 'w-full rounded-md border border-sidebar-border bg-input px-3 py-2 text-sm text-foreground outline-none focus:border-primary/60 disabled:opacity-60';
 
 const AUTOSAVE_DELAY_MS = 1200;
+// From this page width on, the team sits in a column beside the description.
+const SIDE_COLUMN_MIN_WIDTH = 1440;
+
+// Width of an element, updated when it is resized.
+const useElementWidth = () => {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
+};
 
 // Standard fields (the same in every project, so projects can be compared) and
 // extra fields (only this project). Saved in Plan/project_description.json,
 // automatically, like the rest of EXDA. `saveRef` lets the workspace's Save Now
 // save pending changes too.
-const ProjectDescriptionPage = ({ apiBaseUrl, projectPath, readOnly = false, planMeta = {}, setPlanMeta, saveRef }) => {
+const ProjectDescriptionPage = ({
+  apiBaseUrl, projectPath, readOnly = false, planMeta = {}, setPlanMeta, experiments = [], saveRef,
+}) => {
   const data = useProjectDescription(apiBaseUrl, projectPath);
   const { save: saveDescription, fields } = data;
   // null = no edits; the page shows the saved description.
@@ -99,8 +119,29 @@ const ProjectDescriptionPage = ({ apiBaseUrl, projectPath, readOnly = false, pla
   const editPlanMeta = (key, value) => setPlanMeta?.((previous) => ({ ...previous, [key]: value }));
   const filled = current ? filledCount(current, data.fields) : 0;
 
+  const [pageRef, pageWidth] = useElementWidth();
+  const sideColumn = pageWidth >= SIDE_COLUMN_MIN_WIDTH;
+  const { dates: teamDates, source: teamDatesSource } = useMemo(
+    () => campaignDates(experiments, planMeta), [experiments, planMeta],
+  );
+  const roleOptions = useMemo(
+    () => roleSuggestions(data.teamRoles, data.suggestions.team_roles || [], current?.team?.members || []),
+    [data.teamRoles, data.suggestions.team_roles, current?.team?.members],
+  );
+  const teamSection = current && (
+    <ProjectTeam
+      team={current.team}
+      onChange={(change) => edit((next) => { next.team = change(next.team); })}
+      dates={teamDates}
+      datesSource={teamDatesSource}
+      roleOptions={roleOptions}
+      disabled={readOnly}
+      projectPath={projectPath}
+    />
+  );
+
   return (
-    <div className="flex h-full w-full flex-col overflow-y-auto bg-background text-foreground animate-in fade-in duration-500 custom-scrollbar">
+    <div ref={pageRef} className="flex h-full w-full flex-col overflow-y-auto bg-background text-foreground animate-in fade-in duration-500 custom-scrollbar">
       <PageHeader icon={ScrollText} title="Project Description" subtitle="What the project is about, described the same way in every project.">
         {current && (
           <div className="flex items-center gap-3 text-[11px]">
@@ -127,7 +168,8 @@ const ProjectDescriptionPage = ({ apiBaseUrl, projectPath, readOnly = false, pla
       )}
 
       {current && (
-        <div className="w-full max-w-5xl space-y-8 pb-8">
+        <div className={sideColumn ? 'flex items-start gap-8' : ''}>
+        <div className="w-full min-w-0 max-w-5xl space-y-8 pb-8">
           {/* Project objectives (saved automatically with the experiment plan) */}
           <section className="rounded-xl border border-sidebar-border bg-card/60 p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -233,6 +275,9 @@ const ProjectDescriptionPage = ({ apiBaseUrl, projectPath, readOnly = false, pla
             </div>
           </section>
 
+          {/* Project team: here on narrower screens, beside the description on wide ones */}
+          {!sideColumn && teamSection}
+
           {/* Extra fields */}
           <section>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
@@ -295,6 +340,8 @@ const ProjectDescriptionPage = ({ apiBaseUrl, projectPath, readOnly = false, pla
           {!dirty && data.updatedAt && (
             <p className="text-[11px] text-muted-foreground">Last saved {data.updatedAt}. Earlier versions are kept in History/.</p>
           )}
+        </div>
+        {sideColumn && <div className="w-[440px] shrink-0 pb-8">{teamSection}</div>}
         </div>
       )}
 
