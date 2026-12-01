@@ -4,9 +4,9 @@ This is the EXDA versioning workflow.
 
 ## Current Release
 
-- Latest release version: `6.0.7`
-- Latest release tag: `browser-MVP-v6.0.7`
-- Updated on: `2026-11-27`
+- Latest release version: `6.1.0`
+- Latest release tag: `browser-MVP-v6.1.0`
+- Updated on: `2026-12-01`
 
 ## Safe Rule
 
