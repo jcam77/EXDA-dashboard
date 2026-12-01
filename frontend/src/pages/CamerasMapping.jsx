@@ -8,11 +8,10 @@ import { useAppDialog } from '../hooks/useAppDialog';
 import RunOverridePanel from '../components/RunOverridePanel';
 import { baseVersionFor, rememberVersion, FILE_KINDS } from '../utils/fileVersions';
 import ModalPortal from '../components/ModalPortal';
+import { CUSTOM_ORIGIN, originSelection, originsInUse, sharedOrigin } from '../utils/coordinateOrigins';
 import ReferenceDiagrams from '../components/ReferenceDiagrams';
 
 const COORDINATE_UNIT_OPTIONS = ['m', 'mm'];
-const DEFAULT_COORDINATE_ORIGIN = '((0,0,0)) is defined at the centre of the internal back wall, at floor level. Positions are measured from this point inside the chamber.';
-const CUSTOM_COORDINATE_ORIGIN = '__custom_coordinate_origin__';
 const CAMERA_TYPE_OPTIONS = ['', 'High-speed camera', 'Infrared camera', 'Standard video camera', 'Other'];
 const METHOD_USED_OPTIONS = ['', 'BOS (Background Oriented Schlieren)', 'Schlieren', 'Other'];
 const TRIGGER_MODE_OPTIONS = ['', 'External trigger (M-Duino)', 'External trigger (DAQ)', 'Camera internal trigger', 'Manual trigger', 'Software trigger', 'Free run', 'Other'];
@@ -41,7 +40,7 @@ const createDefaultCamera = () => ({
   y: '',
   z: '',
   coordinateUnit: 'm',
-  coordinateOrigin: DEFAULT_COORDINATE_ORIGIN,
+  coordinateOrigin: '',
   mountingLocation: '',
   fieldOfView: '',
   triggerMode: '',
@@ -221,7 +220,9 @@ const CamerasMappingPage = ({ projectPath = '', readOnly = false }) => {
   const [editingCamera, setEditingCamera] = useState(createDefaultCamera());
   const [editingExistingId, setEditingExistingId] = useState(null);
   const [editingGroup, setEditingGroup] = useState(initialState.selectedGroup || '');
-  const [coordinateOriginMode, setCoordinateOriginMode] = useState(DEFAULT_COORDINATE_ORIGIN);
+  const [coordinateOriginMode, setCoordinateOriginMode] = useState('');
+  // A new record starts with the origin its mapping already uses (shown with a note).
+  const [originFromMapping, setOriginFromMapping] = useState('');
   const [editorOffset, setEditorOffset] = useState({ x: 0, y: 40 });
   const [editorDragging, setEditorDragging] = useState(false);
   const [busyFormat, setBusyFormat] = useState('');
@@ -421,19 +422,21 @@ const CamerasMappingPage = ({ projectPath = '', readOnly = false }) => {
     };
   }, [cameras, validationById]);
 
-  const resolveCoordinateOriginMode = useCallback((originValue) => {
-    const origin = String(originValue || '').trim();
-    if (!origin) return CUSTOM_COORDINATE_ORIGIN;
-    if (origin === DEFAULT_COORDINATE_ORIGIN) return DEFAULT_COORDINATE_ORIGIN;
-    return CUSTOM_COORDINATE_ORIGIN;
-  }, []);
+  // Origins already used in this project's cameras mappings (most used first).
+  const knownOrigins = useMemo(
+    () => originsInUse(Object.values(mappingsByGroup || {}).flat()),
+    [mappingsByGroup],
+  );
 
-  const coordinateOriginSelection = useMemo(() => {
-    const origin = String(editingCamera.coordinateOrigin || '').trim();
-    if (coordinateOriginMode === CUSTOM_COORDINATE_ORIGIN) return CUSTOM_COORDINATE_ORIGIN;
-    if (origin === DEFAULT_COORDINATE_ORIGIN) return DEFAULT_COORDINATE_ORIGIN;
-    return CUSTOM_COORDINATE_ORIGIN;
-  }, [coordinateOriginMode, editingCamera.coordinateOrigin]);
+  const resolveCoordinateOriginMode = useCallback(
+    (originValue) => originSelection(originValue, knownOrigins),
+    [knownOrigins],
+  );
+
+  const coordinateOriginSelection = useMemo(
+    () => originSelection(editingCamera.coordinateOrigin, knownOrigins, coordinateOriginMode),
+    [coordinateOriginMode, editingCamera.coordinateOrigin, knownOrigins],
+  );
 
   const editorValidation = useMemo(() => {
     if (!editorOpen) return { errors: [], warnings: [] };
@@ -537,7 +540,7 @@ const CamerasMappingPage = ({ projectPath = '', readOnly = false }) => {
       content: `Copy camera configuration from "${source}" to which group?`,
       label: 'Target Group',
       defaultValue: defaultTarget,
-      placeholder: 'VH2D-Group-Copy',
+      placeholder: 'Group-Copy',
       confirmLabel: 'Copy',
       type: 'success',
       confirmVariant: 'primary',
@@ -635,8 +638,10 @@ const CamerasMappingPage = ({ projectPath = '', readOnly = false }) => {
     setCollapsedGroups((prev) => ({ ...prev, [groupName]: false }));
     setEditingGroup(groupName);
     setEditingExistingId(null);
-    setEditingCamera(createDefaultCamera());
-    setCoordinateOriginMode(DEFAULT_COORDINATE_ORIGIN);
+    const inherited = sharedOrigin(mappingsByGroup[groupName] || []);
+    setEditingCamera({ ...createDefaultCamera(), coordinateOrigin: inherited });
+    setCoordinateOriginMode(originSelection(inherited, knownOrigins));
+    setOriginFromMapping(inherited);
     setEditorOffset({ x: 0, y: 40 });
     setEditorOpen(true);
   };
@@ -649,6 +654,7 @@ const CamerasMappingPage = ({ projectPath = '', readOnly = false }) => {
     setEditingExistingId(normalizedCamera.id);
     setEditingCamera(normalizedCamera);
     setCoordinateOriginMode(resolveCoordinateOriginMode(normalizedCamera.coordinateOrigin));
+    setOriginFromMapping('');
     setEditorOffset({ x: 0, y: 40 });
     setEditorOpen(true);
   };
@@ -1006,21 +1012,24 @@ const CamerasMappingPage = ({ projectPath = '', readOnly = false }) => {
                   value={coordinateOriginSelection}
                   onChange={(e) => {
                     const selected = e.target.value;
-                    setCoordinateOriginMode(selected || CUSTOM_COORDINATE_ORIGIN);
+                    setCoordinateOriginMode(selected || CUSTOM_ORIGIN);
                     setEditingCamera((prev) => ({
                       ...prev,
-                      coordinateOrigin: selected === CUSTOM_COORDINATE_ORIGIN
-                        ? (String(prev.coordinateOrigin || '').trim() === DEFAULT_COORDINATE_ORIGIN ? '' : prev.coordinateOrigin)
+                      coordinateOrigin: selected === CUSTOM_ORIGIN
+                        ? (knownOrigins.includes(String(prev.coordinateOrigin || '').trim()) ? '' : prev.coordinateOrigin)
                         : selected,
                     }));
                   }}
                   className="mt-1 w-full rounded border border-sidebar-border bg-background px-2 py-1.5"
                 >
                   <option value="">Select coordinate origin...</option>
-                  <option value={DEFAULT_COORDINATE_ORIGIN}>{DEFAULT_COORDINATE_ORIGIN}</option>
-                  <option value={CUSTOM_COORDINATE_ORIGIN}>Custom</option>
+                  {knownOrigins.map((origin) => <option key={origin} value={origin}>{origin}</option>)}
+                  <option value={CUSTOM_ORIGIN}>{knownOrigins.length ? 'New origin (type it)' : 'Type the origin'}</option>
                 </select>
-                {coordinateOriginSelection === CUSTOM_COORDINATE_ORIGIN && (
+                {originFromMapping && String(editingCamera.coordinateOrigin || '').trim() === originFromMapping && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">Same as the other cameras in this mapping. Change it if this one differs.</p>
+                )}
+                {coordinateOriginSelection === CUSTOM_ORIGIN && (
                   <textarea value={editingCamera.coordinateOrigin} onChange={(e) => setEditingCamera((prev) => ({ ...prev, coordinateOrigin: e.target.value }))} className="mt-2 min-h-20 w-full rounded border border-sidebar-border bg-background px-2 py-1.5" placeholder="Describe the coordinate origin used for this camera setup..." />
                 )}
               </div>

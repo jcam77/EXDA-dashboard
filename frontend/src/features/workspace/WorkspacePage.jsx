@@ -752,7 +752,8 @@ const WorkspacePage = () => {
               : parts[parts.length - 1];
 
       if (!settings.useShortNames) return baseName;
-      const m = baseName.match(/(VH2D-FMG-\d+).*?-(L\w+)-(D\w+)/);
+      // Short name for case names such as "<PREFIX>-<SERIES>-<n>…-L…-D…".
+      const m = baseName.match(/([A-Za-z0-9]+-[A-Za-z0-9]+-\d+).*?-(L\w+)-(D\w+)/);
       return m ? `${m[1]}-${m[2]}-${m[3]}` : baseName.length > 30 ? `${baseName.substring(0, 27)}...` : baseName;
   }, [settings.useShortNames]);
   

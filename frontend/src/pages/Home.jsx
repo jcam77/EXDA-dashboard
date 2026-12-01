@@ -200,12 +200,8 @@ Full version is available in repository file: PRIVACY_POLICY.md`;
               const demoData = await demoRes.json();
               const demoFolder = (demoData.directories || []).find((dir) => dir.name === 'Demo Projects');
               if (demoFolder?.path) {
-                const demoProjectsRes = await fetch(
-                  `${apiBaseUrl}/list_directories?path=${encodeURIComponent(demoFolder.path)}`
-                );
-                const demoProjectsData = await demoProjectsRes.json();
-                const vh2dProject = (demoProjectsData.directories || []).find((dir) => dir.name === 'VH2D-Project');
-                resolved = normalizePath(vh2dProject?.path || demoFolder.path || candidate);
+                // Demo builds list every project in the "Demo Projects" folder.
+                resolved = normalizePath(demoFolder.path || candidate);
               }
             } catch {
               // Ignore demo root discovery errors per root.

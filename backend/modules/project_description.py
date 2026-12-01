@@ -46,15 +46,15 @@ STANDARD_FIELDS = (
     {"id": "technical_skills", "label": "Technical skills", "kind": "tags", "catalog": "skills",
      "hint": "Skills the project needs, from the team's standard list"},
     {"id": "facility", "label": "Facility / rig", "kind": "tags",
-     "hint": "e.g. VH2D chamber"},
+     "hint": "e.g. 1 m3 explosion chamber"},
     {"id": "fuels", "label": "Fuels / mixtures", "kind": "tags",
      "hint": "e.g. H2-air, 10-30 vol%"},
     {"id": "scale_conditions", "label": "Scale & conditions", "kind": "text",
      "hint": "e.g. 1 m3 chamber, ambient pressure, quiescent mixture"},
     {"id": "partners", "label": "Partners / funding", "kind": "tags",
-     "hint": "e.g. LU, DBI, EMP2X"},
+     "hint": "e.g. university, institute, funding programme"},
     {"id": "keywords", "label": "Keywords", "kind": "tags",
-     "hint": "e.g. P2X, venting, Kistler"},
+     "hint": "e.g. P2X, venting, hydrogen safety"},
 )
 FIELD_IDS = tuple(field["id"] for field in STANDARD_FIELDS)
 TAG_FIELD_IDS = tuple(field["id"] for field in STANDARD_FIELDS if field["kind"] == "tags")

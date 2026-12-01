@@ -11,6 +11,7 @@ import { rememberVersion, FILE_KINDS } from '../utils/fileVersions';
 import { applySensorTypeRules, validateSensorAgainstList } from '../utils/sensorValidation';
 import ModalPortal from '../components/ModalPortal';
 import ReferenceDiagrams from '../components/ReferenceDiagrams';
+import { CUSTOM_ORIGIN, originSelection, originsInUse, sharedOrigin } from '../utils/coordinateOrigins';
 
 const QUANTITY_OPTIONS = [
   'pressure',
@@ -24,8 +25,6 @@ const QUANTITY_OPTIONS = [
 ];
 const SENSITIVITY_UNIT_OPTIONS = ['pC/bar', 'pC/kPa', 'mV/bar', 'mV/kPa', 'V/bar', 'V/kPa', 'other'];
 const COORDINATE_UNIT_OPTIONS = ['m', 'mm'];
-const DEFAULT_COORDINATE_ORIGIN = '((0,0,0)) is defined at the centre of the internal back wall, at floor level. Positions are measured from this point inside the chamber.';
-const CUSTOM_COORDINATE_ORIGIN = '__custom_coordinate_origin__';
 const MOUNTING_OPTIONS = ['flush', 'recessed', 'tube-mounted', 'surface-mounted', 'N/A', 'other'];
 const TRIGGER_METHOD_OPTIONS = ['', 'Camera', 'M-Duino', 'Other'];
 const RUN_GROUP_RE = /^(.*)-(\d+)(?:-[Rr]\d+)?$/;
@@ -73,9 +72,9 @@ const createDefaultSensor = (id = '') => ({
   id: `sensor-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
   sensorId: id,
   measuredQuantity: 'pressure',
-  daqSystem: 'Kistler LabAmp',
+  daqSystem: '',
   daqChannel: '',
-  manufacturer: 'Kistler',
+  manufacturer: '',
   model: '',
   serialNumber: '',
   sensitivity: '',
@@ -85,7 +84,7 @@ const createDefaultSensor = (id = '') => ({
   y: '',
   z: '',
   coordinateUnit: 'm',
-  coordinateOrigin: DEFAULT_COORDINATE_ORIGIN,
+  coordinateOrigin: '',
   mountingMethod: '',
   isActive: true,
   isBlindSensor: false,
@@ -177,7 +176,9 @@ const SensorsMappingPage = ({ projectPath = '', readOnly = false }) => {
   const [editorError, setEditorError] = useState('');
   const [editorOffset, setEditorOffset] = useState({ x: 0, y: 40 });
   const [editorDragging, setEditorDragging] = useState(false);
-  const [coordinateOriginMode, setCoordinateOriginMode] = useState(DEFAULT_COORDINATE_ORIGIN);
+  const [coordinateOriginMode, setCoordinateOriginMode] = useState('');
+  // A new record starts with the origin its mapping already uses (shown with a note).
+  const [originFromMapping, setOriginFromMapping] = useState('');
   const [busyFormat, setBusyFormat] = useState('');
   const { dialogModal, setDialogModal, showAlert, showConfirm, showPrompt } = useAppDialog();
   const editorDragRef = useRef({ mouseX: 0, mouseY: 0, startX: 0, startY: 0 });
@@ -378,7 +379,7 @@ const SensorsMappingPage = ({ projectPath = '', readOnly = false }) => {
       content: `Copy sensors configuration from "${sourceGroupName}" to which group? (existing or new)`,
       label: 'Target Group',
       defaultValue: defaultTarget,
-      placeholder: 'VH2D-Group-Copy',
+      placeholder: 'Group-Copy',
       confirmLabel: 'Copy',
       type: 'success',
       confirmVariant: 'primary',
@@ -617,19 +618,21 @@ const SensorsMappingPage = ({ projectPath = '', readOnly = false }) => {
     editingSensor,
   ]);
 
-  const resolveCoordinateOriginMode = useCallback((originValue) => {
-    const origin = String(originValue || '').trim();
-    if (!origin) return CUSTOM_COORDINATE_ORIGIN;
-    if (origin === DEFAULT_COORDINATE_ORIGIN) return DEFAULT_COORDINATE_ORIGIN;
-    return CUSTOM_COORDINATE_ORIGIN;
-  }, []);
+  // Origins already used in this project's sensors mappings (most used first).
+  const knownOrigins = useMemo(
+    () => originsInUse(Object.values(mappingsByGroup || {}).flat()),
+    [mappingsByGroup],
+  );
 
-  const coordinateOriginSelection = useMemo(() => {
-    const origin = String(editingSensor.coordinateOrigin || '').trim();
-    if (coordinateOriginMode === CUSTOM_COORDINATE_ORIGIN) return CUSTOM_COORDINATE_ORIGIN;
-    if (origin === DEFAULT_COORDINATE_ORIGIN) return DEFAULT_COORDINATE_ORIGIN;
-    return CUSTOM_COORDINATE_ORIGIN;
-  }, [coordinateOriginMode, editingSensor.coordinateOrigin]);
+  const resolveCoordinateOriginMode = useCallback(
+    (originValue) => originSelection(originValue, knownOrigins),
+    [knownOrigins],
+  );
+
+  const coordinateOriginSelection = useMemo(
+    () => originSelection(editingSensor.coordinateOrigin, knownOrigins, coordinateOriginMode),
+    [coordinateOriginMode, editingSensor.coordinateOrigin, knownOrigins],
+  );
 
   const openAdd = (groupName = selectedGroup) => {
     setSelectedGroup(groupName);
@@ -637,8 +640,10 @@ const SensorsMappingPage = ({ projectPath = '', readOnly = false }) => {
     setEditingGroup(groupName);
     setEditorError('');
     setEditingExistingId(null);
-    setEditingSensor(createDefaultSensor(''));
-    setCoordinateOriginMode(DEFAULT_COORDINATE_ORIGIN);
+    const inherited = sharedOrigin(mappingsByGroup[groupName] || []);
+    setEditingSensor({ ...createDefaultSensor(''), coordinateOrigin: inherited });
+    setCoordinateOriginMode(originSelection(inherited, knownOrigins));
+    setOriginFromMapping(inherited);
     setEditorOffset({ x: 0, y: 40 });
     setEditorOpen(true);
   };
@@ -652,6 +657,7 @@ const SensorsMappingPage = ({ projectPath = '', readOnly = false }) => {
     const normalizedSensor = normalizeSensorRecord(sensor);
     setEditingSensor(normalizedSensor);
     setCoordinateOriginMode(resolveCoordinateOriginMode(normalizedSensor.coordinateOrigin));
+    setOriginFromMapping('');
     setEditorOffset({ x: 0, y: 40 });
     setEditorOpen(true);
   };
@@ -821,7 +827,7 @@ const SensorsMappingPage = ({ projectPath = '', readOnly = false }) => {
                 <input
                   value={groupNote}
                   onChange={(event) => setNoteForGroup(groupName, event.target.value)}
-                  placeholder="e.g., Same configuration as VH2D-01; no sensor/channel changes."
+                  placeholder="e.g., Same configuration as G01; no sensor or channel changes."
                   className="mt-1 w-full rounded border border-sidebar-border bg-background px-2 py-1.5 text-xs text-foreground"
                 />
               </label>
@@ -1136,21 +1142,24 @@ const SensorsMappingPage = ({ projectPath = '', readOnly = false }) => {
                   value={coordinateOriginSelection}
                   onChange={(e) => {
                     const selected = e.target.value;
-                    setCoordinateOriginMode(selected || CUSTOM_COORDINATE_ORIGIN);
+                    setCoordinateOriginMode(selected || CUSTOM_ORIGIN);
                     setEditingSensor((prev) => ({
                       ...prev,
-                      coordinateOrigin: selected === CUSTOM_COORDINATE_ORIGIN
-                        ? (String(prev.coordinateOrigin || '').trim() === DEFAULT_COORDINATE_ORIGIN ? '' : prev.coordinateOrigin)
+                      coordinateOrigin: selected === CUSTOM_ORIGIN
+                        ? (knownOrigins.includes(String(prev.coordinateOrigin || '').trim()) ? '' : prev.coordinateOrigin)
                         : selected,
                     }));
                   }}
                   className="mt-1 w-full rounded border border-sidebar-border bg-background px-2 py-1.5"
                 >
                   <option value="">Select coordinate origin...</option>
-                  <option value={DEFAULT_COORDINATE_ORIGIN}>{DEFAULT_COORDINATE_ORIGIN}</option>
-                  <option value={CUSTOM_COORDINATE_ORIGIN}>Custom</option>
+                  {knownOrigins.map((origin) => <option key={origin} value={origin}>{origin}</option>)}
+                  <option value={CUSTOM_ORIGIN}>{knownOrigins.length ? 'New origin (type it)' : 'Type the origin'}</option>
                 </select>
-                {coordinateOriginSelection === CUSTOM_COORDINATE_ORIGIN && (
+                {originFromMapping && String(editingSensor.coordinateOrigin || '').trim() === originFromMapping && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">Same as the other sensors in this mapping. Change it if this one differs.</p>
+                )}
+                {coordinateOriginSelection === CUSTOM_ORIGIN && (
                   <textarea
                     value={editingSensor.coordinateOrigin}
                     onChange={(e) => setEditingSensor((prev) => ({ ...prev, coordinateOrigin: e.target.value }))}

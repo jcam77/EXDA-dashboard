@@ -1775,7 +1775,7 @@ const PlanPage = ({
                                 <input
                                     value={input.group}
                                     onChange={e=>{ setInput({...input, group:e.target.value}); setCreateError(""); }}
-                                    placeholder="e.g., VH2D-G01"
+                                    placeholder="e.g., TEST-G01"
                                     className={fieldInputClass}
                                 />
                             </label>

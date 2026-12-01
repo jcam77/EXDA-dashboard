@@ -205,12 +205,8 @@ const ProjectsPage = ({
           const demoData = await demoRes.json();
           const demoFolder = (demoData.directories || []).find((dir) => dir.name === 'Demo Projects');
           if (!demoFolder?.path) return;
-          const demoProjectsRes = await fetch(
-            `${apiBaseUrl}/list_directories?path=${encodeURIComponent(demoFolder.path)}`
-          );
-          const demoProjectsData = await demoProjectsRes.json();
-          const vh2dProject = (demoProjectsData.directories || []).find((dir) => dir.name === 'VH2D-Project');
-          const resolved = vh2dProject?.path || demoFolder.path;
+          // Demo builds list every project in the "Demo Projects" folder.
+          const resolved = demoFolder.path;
           setProjectFolders([resolved]);
           setSelectedFolder(resolved);
           return;

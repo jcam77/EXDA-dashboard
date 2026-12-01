@@ -66,13 +66,11 @@ class DefinitionTests(unittest.TestCase):
     def test_builtin_is_exactly_the_checklist_before_it_became_editable(self):
         self.assertEqual(numbered(cd.BUILTIN_V1), PINNED_BEFORE_EDITABLE)
 
-    def test_new_project_template_drops_only_the_proc_ref_placeholders(self):
-        for (title, icon, items), (t2, i2, items2) in zip(numbered(cd.BUILTIN_V1), numbered(cd.NEW_PROJECT_TEMPLATE)):
-            self.assertEqual((title, icon), (t2, i2))
-            for (iid, label), (iid2, label2) in zip(items, items2):
-                self.assertEqual(iid, iid2)
-                self.assertEqual(label.replace(" [Proc.Ref. xxx]", ""), label2)
-        self.assertNotIn("Proc.Ref", json.dumps(cd.NEW_PROJECT_TEMPLATE))
+    def test_new_project_template_is_general_and_valid(self):
+        self.assertEqual(cd.validate(cd.NEW_PROJECT_TEMPLATE)["groups"], cd.NEW_PROJECT_TEMPLATE["groups"])
+        text = json.dumps(cd.NEW_PROJECT_TEMPLATE)
+        for facility_specific in ("Proc.Ref", "Façade", "DBI", "V7", "Valve V7", "tunnel", "LU"):
+            self.assertNotIn(facility_specific, text)
 
     def test_validation(self):
         good = copy.deepcopy(cd.BUILTIN_V1)

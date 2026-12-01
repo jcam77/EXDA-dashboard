@@ -50,6 +50,25 @@ export const newId = (prefix, usedIds, random = Math.random) => {
   throw new Error('Could not create a unique id');
 };
 
+// A copy of another project's checklist with new ids for every group and
+// check, so no tick of this project carries over to a copied check.
+export const withNewIds = (checklist, usedIds = new Set(), random = Math.random) => {
+  const used = new Set(usedIds);
+  const fresh = (prefix) => {
+    const id = newId(prefix, used, random);
+    used.add(id);
+    return id;
+  };
+  return {
+    groups: (checklist?.groups || []).map((group) => ({
+      id: fresh('group'),
+      title: group.title,
+      icon: group.icon || DEFAULT_GROUP_ICON,
+      items: (group.items || []).map((item) => ({ id: fresh('check'), text: item.text })),
+    })),
+  };
+};
+
 export const moveInArray = (array, index, delta) => {
   const target = index + delta;
   if (target < 0 || target >= array.length) return array;

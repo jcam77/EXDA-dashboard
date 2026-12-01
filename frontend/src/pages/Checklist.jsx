@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { AlertTriangle, Check, ChevronDown, ClipboardList, ListChecks, Pencil, UserCheck } from 'lucide-react';
 import ProceduresPanel, { ProceduresBadge } from '../components/ProceduresPanel';
 import ChecklistEditor from '../components/ChecklistEditor';
+import CopyFromProject from '../components/CopyFromProject';
 import PageHeader from '../components/PageHeader';
 import ChecklistGroupIcon from '../components/ChecklistGroupIcon';
 import UnifiedModal from '../components/UnifiedModal';
 import { useProcedures } from '../hooks/useProcedures';
 import { useChecklistDefinition } from '../hooks/useChecklistDefinition';
 import { useAppDialog } from '../hooks/useAppDialog';
-import { checklistProblem, cleanForSave, cloneChecklist, itemLabel, removedItems } from '../utils/checklistDefinition';
+import { allIds, checklistProblem, cleanForSave, cloneChecklist, itemLabel, removedItems, withNewIds } from '../utils/checklistDefinition';
 
 const SMALL_BUTTON = 'inline-flex items-center gap-1 rounded border border-sidebar-border bg-muted/30 px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted/60 disabled:opacity-50';
 
@@ -44,6 +45,8 @@ const ChecklistPage = ({
     const [manualFold, setManualFold] = useState({});
     const [draft, setDraft] = useState(null);
     const [editMessage, setEditMessage] = useState('');
+    // Set when the draft was copied from another project: { name, groups, checks, builtin }.
+    const [copiedFrom, setCopiedFrom] = useState(null);
     const { dialogModal, setDialogModal, showConfirm } = useAppDialog();
 
     const startEditing = () => {
@@ -56,6 +59,24 @@ const ChecklistPage = ({
         setEditing(false);
         setDraft(null);
         setEditMessage('');
+        setCopiedFrom(null);
+    };
+
+    // Load another project's checklist into the editor (new ids, so no ticks
+    // carry over). Nothing is saved until Save checklist.
+    const copyChecklistFrom = async (project) => {
+        const res = await fetch(`${apiBaseUrl}/get_checklist?projectPath=${encodeURIComponent(project.path)}`);
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Could not read that checklist');
+        const copied = withNewIds(data.checklist, allIds(definition.checklist));
+        setDraft(copied);
+        setEditMessage('');
+        setCopiedFrom({
+            name: project.name,
+            groups: copied.groups.length,
+            checks: copied.groups.reduce((sum, group) => sum + group.items.length, 0),
+            builtin: data.source !== 'project',
+        });
     };
 
     const confirmDeleteGroup = (group) => showConfirm({
@@ -72,7 +93,17 @@ const ChecklistPage = ({
         }
         const cleaned = cleanForSave(draft);
         const removed = removedItems(definition.checklist, cleaned);
-        if (removed.length) {
+        if (copiedFrom) {
+            const current = (definition.checklist?.groups || []).reduce((sum, group) => sum + group.items.length, 0);
+            const ok = await showConfirm({
+                title: 'Replace this project\'s checklist?',
+                content: `The current checklist (${current} checks) is replaced by the one copied from ${copiedFrom.name}, with your edits. The current version is kept in History/. Ticks of the current checks no longer count; the copied checks start unticked.`,
+                confirmLabel: 'Replace checklist',
+                confirmVariant: 'primary',
+                type: 'warning',
+            });
+            if (!ok) return;
+        } else if (removed.length) {
             const ok = await showConfirm({
                 title: 'Save the checklist?',
                 content: `${removed.length} check(s) will be removed: ${removed.map((item) => `"${item.text}"`).join(', ')}. Their ticks are kept in the project but no longer count.`,
@@ -252,6 +283,13 @@ const ChecklistPage = ({
                 <div className="flex items-center gap-2">
                     {editing ? (
                         <>
+                            <CopyFromProject
+                                apiBaseUrl={apiBaseUrl}
+                                projectPath={projectPath}
+                                label="Copy checklist from another project"
+                                onPick={copyChecklistFrom}
+                                disabled={definition.saving}
+                            />
                             <button type="button" onClick={cancelEditing} className={SMALL_BUTTON} disabled={definition.saving}>Cancel</button>
                             <button type="button" onClick={saveEditing} disabled={definition.saving}
                                 className="inline-flex items-center gap-1 rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary hover:bg-primary/20 disabled:opacity-50">
@@ -268,6 +306,13 @@ const ChecklistPage = ({
                 </div>
             </div>
             {editMessage && <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive">{editMessage}</div>}
+            {editing && copiedFrom && (
+                <div className="mb-3 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-[12px] text-foreground">
+                    Copied from <span className="font-semibold">{copiedFrom.name}</span>: {copiedFrom.groups} groups, {copiedFrom.checks} checks
+                    {copiedFrom.builtin ? ' (that project uses the checklist EXDA had built in before checklists became editable)' : ''}.
+                    {' '}Check and edit it for this project, then click Save checklist. Cancel keeps the current checklist.
+                </div>
+            )}
             {definition.loading && !definition.checklist && (
                 <div className="mb-8 text-sm text-muted-foreground">Loading checklist…</div>
             )}

@@ -8,7 +8,6 @@ const isDev = !app.isPackaged;
 let backendProcess = null;
 let backendPort = null;
 
-const DEMO_PROJECT_NAME = 'VH2D-Project';
 const DEMO_PARENT_DIR = 'Demo Projects';
 const PROJECTS_ROOT_DIR = 'EXDA Projects';
 const DEFAULTS_FILE = path.join(__dirname, '..', 'config', 'exda-defaults.env');
@@ -40,11 +39,13 @@ if (!defaultFrontendHost || !defaultFrontendPort || !defaultBackendHost || !defa
   throw new Error('Missing EXDA runtime defaults. Define them in config/exda-defaults.env or env vars.');
 }
 
+// Demo projects shipped with a desktop build: every project folder in
+// "Demo Projects" (none are shipped by default).
 const resolveDemoSource = () => {
   if (isDev) {
-    return path.join(app.getAppPath(), 'Demo Projects', DEMO_PROJECT_NAME);
+    return path.join(app.getAppPath(), DEMO_PARENT_DIR);
   }
-  return path.join(process.resourcesPath, 'Demo Projects', DEMO_PROJECT_NAME);
+  return path.join(process.resourcesPath, DEMO_PARENT_DIR);
 };
 
 const ensureDemoProject = () => {
@@ -52,12 +53,19 @@ const ensureDemoProject = () => {
   if (!fs.existsSync(demoSource)) {
     return null;
   }
-  const baseRoot = path.join(app.getPath('documents'), PROJECTS_ROOT_DIR, DEMO_PARENT_DIR);
-  const demoTarget = path.join(baseRoot, DEMO_PROJECT_NAME);
-  if (!fs.existsSync(demoTarget)) {
-    fs.mkdirSync(baseRoot, { recursive: true });
-    fs.cpSync(demoSource, demoTarget, { recursive: true, dereference: true });
+  const projects = fs.readdirSync(demoSource, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  if (!projects.length) {
+    return null;
   }
+  const baseRoot = path.join(app.getPath('documents'), PROJECTS_ROOT_DIR, DEMO_PARENT_DIR);
+  fs.mkdirSync(baseRoot, { recursive: true });
+  projects.forEach((entry) => {
+    const target = path.join(baseRoot, entry.name);
+    if (!fs.existsSync(target)) {
+      // Copy once; a demo project the user already has is never replaced.
+      fs.cpSync(path.join(demoSource, entry.name), target, { recursive: true, dereference: true });
+    }
+  });
   return baseRoot;
 };
 

@@ -1,17 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { baseVersionFor, isStoreConflict, rememberVersion, FILE_KINDS } from '../utils/fileVersions';
-
-const readRoots = () => {
-  try {
-    const saved = JSON.parse(localStorage.getItem('projectsFoldersList') || '[]');
-    return (Array.isArray(saved) ? saved : [])
-      .map((item) => (typeof item === 'string' ? { path: item, mode: 'root' } : item))
-      .filter((item) => item?.path && (item.mode || 'root') === 'root')
-      .map((item) => item.path);
-  } catch {
-    return [];
-  }
-};
+import { readProjectRoots as readRoots } from '../utils/projectRoots';
 
 // Structured project description (Plan/project_description.json), the standard
 // fields, and suggestions for the tag fields from the user's other projects.

@@ -692,6 +692,13 @@ const GasMixingPage = ({ projectPath, experiments = [], readOnly = false }) => {
           {verificationMeta.isMatlabVerified ? 'MATLAB Verified' : 'MATLAB Not Verified'}
         </span>
       </PageHeader>
+      <ReferenceDiagrams
+        apiBaseUrl={apiBaseUrl}
+        projectPath={projectPath}
+        section="gas_mixing"
+        title="Gas Mixing Reference Diagrams"
+        readOnly={readOnly}
+      />
       <div className="rounded-xl border border-sidebar-border bg-card/80 p-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="text-xs">
@@ -1359,13 +1366,6 @@ const GasMixingPage = ({ projectPath, experiments = [], readOnly = false }) => {
           </table>
         </div>
       </div>
-      <ReferenceDiagrams
-        apiBaseUrl={apiBaseUrl}
-        projectPath={projectPath}
-        section="gas_mixing"
-        title="Gas Mixing Reference Diagrams"
-        readOnly={readOnly}
-      />
       <UnifiedModal modal={dialogModal} setModal={setDialogModal} />
     </div>
   );

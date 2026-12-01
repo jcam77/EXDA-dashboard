@@ -8,7 +8,9 @@ stable, so renaming or reordering an item keeps its tick.
   EXDA had before it became editable, with the same ids. BUILTIN_V1 must never
   change (tests pin it), so an EXDA update cannot silently alter the checklist
   of an older project.
-- New projects get NEW_PROJECT_TEMPLATE written to Reports/checklist.json.
+- New projects get NEW_PROJECT_TEMPLATE written to Reports/checklist.json:
+  general safety checks only. Facility-specific checks are added per project
+  (Edit checklist, or copy the checklist of another project).
 - Numbers such as "1.2" are not stored: they follow the order on screen.
 """
 
@@ -71,18 +73,40 @@ BUILTIN_V1 = {
     ],
 }
 
-_PROC_REF = re.compile(r"\s*\[Proc\.Ref\.\s*xxx\]\s*$")
-
-
-def _new_project_template():
-    template = copy.deepcopy(BUILTIN_V1)
-    for group in template["groups"]:
-        for item in group["items"]:
-            item["text"] = _PROC_REF.sub("", item["text"])
-    return template
-
-
-NEW_PROJECT_TEMPLATE = _new_project_template()
+# Starting checklist of a new project: general safety checks only, no
+# facility, hall, valve or procedure numbers (those belong to the project:
+# edit the checklist, or copy it from another project of the same facility).
+NEW_PROJECT_TEMPLATE = {
+    "schema": SCHEMA,
+    "groups": [
+        {"id": "area", "title": "Test Area & Environment", "icon": "warehouse", "items": [
+            {"id": "area-ventilation", "text": "Ventilation set as the test procedure requires"},
+            {"id": "area-closed", "text": "Test area closed off; warning signs and barriers in place"},
+            {"id": "area-informed", "text": "People working in and near the test area informed"},
+            {"id": "area-equipment", "text": "Cranes and other moving equipment stopped"},
+            {"id": "area-exits", "text": "Escape routes and emergency exits clear"},
+        ]},
+        {"id": "people", "title": "Personnel & PPE", "icon": "hard-hat", "items": [
+            {"id": "people-briefing", "text": "Toolbox talk held: roles, stop signal and emergency actions agreed"},
+            {"id": "people-ppe", "text": "PPE checked (e.g. hearing protection, safety boots, flame-retardant clothing)"},
+            {"id": "people-ignition", "text": "Phones and other ignition sources kept out of the hazardous zone"},
+            {"id": "people-firstaid", "text": "First-aid kit located and first aiders present"},
+            {"id": "people-batteries", "text": "Batteries (e.g. lithium-ion) inspected for damage"},
+        ]},
+        {"id": "rig", "title": "Rig & Gas Supply", "icon": "cog", "items": [
+            {"id": "rig-secured", "text": "Test rig and fixtures secured"},
+            {"id": "rig-leak", "text": "Leak test of the gas supply line completed"},
+            {"id": "rig-valves", "text": "Valves set as the procedure requires"},
+            {"id": "rig-cylinders", "text": "Gas cylinders secured"},
+            {"id": "rig-earthing", "text": "Electrical equipment in the hazardous zone fixed and earthed"},
+        ]},
+        {"id": "shakedown", "title": "Systems Shakedown", "icon": "activity", "items": [
+            {"id": "shake-dryrun", "text": "Dry run without fuel gas: triggering, synchronisation, cameras and ignition"},
+            {"id": "shake-actioncards", "text": "Emergency action cards reviewed by the team"},
+            {"id": "shake-sensors", "text": "Sensors zeroed and signals checked"},
+        ]},
+    ],
+}
 
 
 def checklist_path(project_root: str) -> str:

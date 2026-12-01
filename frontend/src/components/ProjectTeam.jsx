@@ -211,7 +211,7 @@ const ProjectTeam = ({
                         <input
                           value={item.organisation || ''}
                           onChange={(event) => { const { value } = event.target; updateMember(item.id, (m) => ({ ...m, organisation: value })); }}
-                          placeholder="e.g. LU, DBI"
+                          placeholder="e.g. university, institute or company"
                           disabled={disabled}
                           className={`${INPUT} mt-1`}
                         />

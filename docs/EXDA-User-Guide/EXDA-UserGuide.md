@@ -323,6 +323,15 @@ checklist** to rename groups, add, change, move or delete checks, or add a group
 Nothing is saved until you click **Save checklist**; **Cancel** undoes everything.
 A renamed or moved check keeps its tick; EXDA asks before checks are removed.
 
+A new project starts with general safety checks only (test area, personnel and
+PPE, rig and gas supply, shakedown), without the names of halls, valves or
+procedures of a particular facility. Add those for your facility, or reuse the
+checklist of an earlier campaign: in **Edit checklist**, click **Copy checklist
+from another project**, choose the project and click **Copy**. The copied
+checklist appears in the editor; adjust it, then click **Save checklist** and
+confirm. The copied checks start unticked, and the previous checklist is kept in
+`History/`.
+
 **Safety Procedures** at the bottom of the tab lists the documents in the
 project's `Procedures/` folder (RAMS, appendices, SOPs) with **Preview**,
 **Open PDF** and **Download**. The badge at the top shows how many there are, or
@@ -425,12 +434,21 @@ In **Sensors Mapping**:
    pressure unit such as pC/bar; two active sensors at the same coordinates are
    flagged.
 
+**Coordinate origin.** The point the x, y, z positions are measured from
+depends on your rig, so EXDA does not fill it in. Type it for the first sensor
+of a mapping (**Type the origin**); after that, a new sensor in the same mapping
+starts with that origin (*Same as the other sensors in this mapping*), and the
+list offers the origins already used in the project. A new sensor also starts
+without a DAQ system or manufacturer: fill them in, they are listed as open
+issues until then.
+
 **When a run used a different setup** (a probe missing, a sensor moved, a cable
 swapped), open **Per-run overrides**, choose the run and click
 **Create / open run override**. The run gets its own copy of the group mapping;
 change only what differs. The table shows which mapping each run uses.
 
-**Cameras Mapping** works the same way (**Add Camera**).
+**Cameras Mapping** works the same way (**Add Camera**), including the coordinate
+origin.
 
 ![Sensors Mapping](images/07-sensors-mapping.png)
 
