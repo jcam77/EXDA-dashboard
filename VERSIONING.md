@@ -276,14 +276,14 @@ A release writes the new version into every file that names it, in the
 "Prepare release" commit, **before** the tag is created, so the tag always
 contains files that show its own version:
 
-| File | What changes |
-| --- | --- |
-| `package.json`, `package-lock.json` | `"version"` |
-| `VERSIONING.md` | "Current Release": version, tag, date |
-| `docs/EXDA-User-Guide/EXDA-UserGuide.md` | title: `MVP mode (version X.Y.Z)` |
-| `docs/EXDA-Design-Guide.md` | `State: EXDA X.Y.Z (Month YYYY)` |
-| `docs/EXDA-Developer-Overview/EXDA-Developer-Overview.md` | `State described: release X.Y.Z … (D Month YYYY)` |
-| `docs/EXDA-User-Guide/EXDA-UserGuide.docx` | rebuilt from the Markdown guide: cover version and date (needs `python-docx`) |
+| File                                                        | What changes                                                                    |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `package.json`, `package-lock.json`                     | `"version"`                                                                   |
+| `VERSIONING.md`                                           | "Current Release": version, tag, date                                           |
+| `docs/EXDA-User-Guide/EXDA-UserGuide.md`                  | title: `MVP mode (version X.Y.Z)`                                             |
+| `docs/EXDA-Design-Guide.md`                               | `State: EXDA X.Y.Z (Month YYYY)`                                              |
+| `docs/EXDA-Developer-Overview/EXDA-Developer-Overview.md` | `State described: release X.Y.Z … (D Month YYYY)`                            |
+| `docs/EXDA-User-Guide/EXDA-UserGuide.docx`                | rebuilt from the Markdown guide: cover version and date (needs `python-docx`) |
 
 The list of documents is `VERSION_DOCS` at the top of `versioning.sh`; add a
 document there if it starts naming the app version. `--dry-run` shows the list
