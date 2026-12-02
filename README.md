@@ -170,8 +170,11 @@ npm run build
 # Lint frontend code
 npm run lint
 
-# Backend calculation tests
+# Backend calculation reference tests (quick)
 npm run test:backend
+
+# All backend tests
+npm run test:backend:all
 
 # Frontend unit tests
 npm run test:frontend
@@ -182,7 +185,7 @@ npm run test:e2e
 # Main smoke test
 npm run smoke
 
-# Full test suite
+# Full test suite (all backend tests, frontend unit tests, end-to-end)
 npm run test:all
 
 # Open Playwright HTML report
@@ -271,11 +274,14 @@ This repository has three main test layers:
 
 ```bash
 npm run test:backend
+npm run test:backend:all
 npm run test:frontend
 npm run test:e2e
 npm run smoke
 npm run test:all
 ```
+
+What each test file checks: [tests/README.md](tests/README.md).
 
 ### Playwright Notes
 

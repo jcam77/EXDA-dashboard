@@ -1,82 +1,115 @@
-# Testing Guide
+# EXDA tests
 
-## Test Types
-
-- Backend calculations: `backend/tests/test_calculations_reference.py`
-- Frontend unit tests: `frontend/tests/*.test.js`
-- End-to-end (Playwright): `tests/e2e/*.spec.ts`
-
-## Backend Test Data Layout
-
-- Reference inputs: `backend/tests/reference_data/`
-- Result exports: `backend/tests/results/`
-- Octave comparison scripts: `backend/tests/scripts/comparison/octave/`
-- Python comparison scripts: `backend/tests/scripts/comparison/python/`
-- Python auxiliary scripts: `backend/tests/scripts/auxiliary/python/`
-
-## E2E Files
-
-- `tests/e2e/app-workflow-and-api.spec.ts` (15 tests)
-- `tests/e2e/import-data-selection.spec.ts` (4 tests)
+What is tested, where the tests are, and how to run them. All tests use
+temporary folders and synthetic data; they never touch a real project or a
+running EXDA.
 
 ## Commands
 
-- Backend only:
+| Command | Runs | Count |
+| --- | --- | ---: |
+| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 242 + 119 + 19 |
+| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 242 (5 skipped) |
+| `npm run test:backend` | Only the calculation reference tests (quick check) | 8 (1 skipped) |
+| `npm run test:frontend` | Frontend unit tests (vitest) | 119 |
+| `npm run test:e2e` | End-to-end tests (Playwright) | 19 |
+| `npm run lint` | ESLint on the frontend | – |
+| `npm run test:report` | Opens the last Playwright HTML report | – |
 
-```bash
-npm run test:backend
-```
+Counts as of December 2026. Run the tests and lint before calling a change
+done. `test:all` ran only the 8 calculation reference tests of the backend
+until December 2026; it now runs the full backend suite.
 
-- Octave reference export (writes `backend/tests/results/pressure_metrics_octave.csv`):
+**Skipped tests** need data that is not in the repository (week-27 campaign
+files, or a reference file that used to live in the app folder). They are
+skipped, not failed, when that data is missing.
 
-```bash
-npm run test:octave
-```
+**End-to-end tests** start their own backend (port 5055) and frontend (5175)
+with a temporary projects folder (`playwright.config.ts`); a running EXDA on
+5077/5173 is never used. First time: `npx playwright install chromium`.
+Output goes to `test-report-results/`.
 
-- Python pressure metrics export (writes `backend/tests/results/pressure_metrics_python.csv`):
+## Backend (`backend/tests/`, unittest)
 
-```bash
-python3 backend/tests/scripts/comparison/python/verify_pressure_metrics_python.py
-```
+| File | Tests | What it checks |
+| --- | ---: | --- |
+| `test_calculations_reference.py` | 8 | Pressure metrics (pMax, tMax, impulse) at several cutoffs, API results equal module results, plot interpolation is display only, EWT result shape, waveform parsing |
+| `test_pressure_processing.py` | 13 | Pressure analysis at full resolution, explicit units (file header wins), absolute/gauge with the run's P0, baseline, recorded processing |
+| `test_signal_reduction.py` | 18 | Plot reduction keeps every peak and clipping (min/max envelope), true sample count and rate; TPC5 files without timing or scaling attributes are refused; where each channel unit comes from |
+| `test_ewt_full_resolution.py` | 5 | EWT reads the file at full resolution, filtered decimation (no folded frequencies), unit from the file, time window |
+| `test_screening_peaks.py` | 7 | Peak table: required time range, max and time of max from every sample |
+| `test_channel_units.py` | 4 | Unit from a channel name only by whole words ("Signal" is not a trigger) |
+| `test_h2s_bga.py` | 6 | H2S logs split into recordings (never joined), BGA columns in ppm |
+| `test_gas_mixing.py` | 18 | Gas mixing: required inputs, record history and archive, read-only consistency check |
+| `test_project_store.py` | 13 | Atomic saves, previous versions in History/, change log, unreadable files never overwritten, damaged plan reported at open, delete only project folders |
+| `test_concurrency.py` | 14 | Outdated copies refused (409), one writer per project (423) |
+| `test_rename_runs.py` | 4 | Run-folder renames: preview, all-or-nothing, logged |
+| `test_checklist_and_overrides.py` | 3 | Checklist snapshot per run; run overrides follow renames |
+| `test_checklist_definition.py` | 10 | Editable checklist per project, neutral template for new projects |
+| `test_equipment.py` | 9 | Equipment & Setup list: no file until started, validation, ticks kept |
+| `test_project_description.py` | 18 | Project description fields, schema, suggestions |
+| `test_project_team.py` | 21 | Project team: members, roles, days on site, Responsible line |
+| `test_skills_catalog.py` | 7 | Team list of technical skills |
+| `test_diagrams.py` | 10 | Reference diagrams per tab belong to the project, added files never replace others |
+| `test_procedures.py` | 9 | Safety procedures listing and opening project items |
+| `test_project_sources.py` | 2 | Other projects to copy from: read-only, current project left out |
+| `test_projects_root.py` | 12 | Projects folder outside the app folder, standard folders |
+| `test_folder_picker.py` | 16 | Folder picker and project search |
+| `test_raw_data_listing.py` | 3 | Raw data paths always with "/" (Windows) |
+| `test_report_filenames.py` | 6 | Exports get a timestamped name and never overwrite an earlier one |
+| `test_run_metadata.py` | 4 | Informational project path; actual ignition time |
+| `test_health.py` | 2 | `/exda_health` identifies EXDA for the launchers |
 
-- EWT Octave reference export for Verification-page peak alignment:
+Data and scripts: reference inputs in `backend/tests/reference_data/`, result
+exports in `backend/tests/results/`, Octave and Python comparison scripts in
+`backend/tests/scripts/comparison/`, auxiliary scripts in
+`backend/tests/scripts/auxiliary/python/`. The calculation definitions they
+check are in [backend/VERIFICATION.md](../backend/VERIFICATION.md).
 
-```bash
-npm run test:ewt:octave
-```
+## Frontend (`frontend/tests/`, vitest)
 
-- Frontend unit only:
+| File | Tests | What it checks |
+| --- | ---: | --- |
+| `gas-mixing-logic.test.js` | 19 | Stale results, calculation request, pressure units, dosage model, chamber geometry never assumed |
+| `project-team.test.js` | 12 | Campaign dates, days on site, order, role suggestions |
+| `capability-cloud.test.js` | 8 | Capabilities cloud on the Projects page |
+| `mapping-validation.test.js` | 8 | Sensor and camera record validation |
+| `checklist-definition.test.js` | 7 | Checklist editing helpers, copy with new ids |
+| `picker-start.test.js` | 6 | Folder picker start folder |
+| `project-description.test.js` | 6 | Project description helpers |
+| `pressure-processing.test.js` | 5 | Unit conversion without a fixed 101325 Pa offset |
+| `units-trigger.test.js` | 5 | Trigger channels in the peak table; unit origin badges |
+| `coordinate-origins.test.js` | 4 | Coordinate origins come from the project |
+| `equipment.test.js` | 4 | Equipment list helpers, travel-mode step |
+| `file-versions.test.js` | 4 | Stored file versions for the outdated-copy check |
+| `path-crumbs.test.js` | 4 | Folder picker path helpers |
+| `run-files.test.js` | 4 | Run card data files |
+| `shared-fetch.test.js` | 4 | Identical reads shared, cleared after a change |
+| `skills-catalog.test.js` | 4 | Technical skills list |
+| `formatting.test.js` | 3 | Output formatting |
+| `recent-projects.test.js` | 3 | Recent projects list |
+| `windows-paths.test.js` | 3 | Windows paths |
+| `backend-url.test.js` | 2 | Backend address |
+| `path-text.test.js` | 2 | Paths wrap only at separators |
+| `peak-format.test.js` | 2 | Peak table number format |
 
-```bash
-npm run test:frontend
-```
+## End-to-end (`tests/e2e/`, Playwright)
 
-- E2E only:
+- `app-workflow-and-api.spec.ts` (15): home page and shortcuts overlay, all
+  workspace tabs, navigation, API smoke tests (directories, projects overview,
+  project state, pressure analysis and plot aggregation, invalid requests
+  refused, AI endpoints), no console errors, desktop and tablet layouts.
+- `import-data-selection.spec.ts` (4): Import Data file queue (pressure and
+  flame files, only files selectable, queue and selector in sync).
 
-```bash
-npm run test:e2e
-```
+## Octave and Python comparisons (manual)
 
-- Full suite:
+| Command | Writes |
+| --- | --- |
+| `npm run test:octave` | `backend/tests/results/pressure_metrics_octave.csv` |
+| `python3 backend/tests/scripts/comparison/python/verify_pressure_metrics_python.py` | `backend/tests/results/pressure_metrics_python.csv` |
+| `npm run test:ewt:octave` | EWT reference for the Verification page |
 
-```bash
-npm run test:all
-```
-
-- Default `npm test`:
-
-```bash
-npm test
-```
-
-- E2E HTML report:
-
-```bash
-npm run test:report
-```
-
-## Notes
-
-- Playwright output is stored in `test-report-results/`.
-- Playwright starts frontend/backend servers from `playwright.config.ts`.
-- Backend verification output is terminal-based (not in Playwright HTML).
+These compare EXDA with independent implementations; they are not part of
+`test:all`. See the Developer Overview, section 8, for what is and is not
+independently verified.

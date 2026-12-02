@@ -56,12 +56,13 @@ python3 -m unittest discover -s backend/tests -v   # all backend tests
 npm run test:frontend       # vitest
 npm run lint                # eslint
 npm run test:e2e            # Playwright
-npm run test:all            # backend reference tests + vitest + Playwright
+npm run test:all            # all backend tests + vitest + Playwright
 ```
 
-`npm run test:backend` runs only the calculation reference tests; use
-`unittest discover` for the full backend suite. Run backend and frontend tests
-and lint before saying a change is done, and report the counts.
+`npm run test:backend` runs only the calculation reference tests;
+`npm run test:backend:all` (part of `test:all`) runs the full backend suite.
+What each test file checks: [tests/README.md](tests/README.md). Run backend and
+frontend tests and lint before saying a change is done, and report the counts.
 
 ## Working rules
 

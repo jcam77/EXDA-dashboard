@@ -61,6 +61,7 @@ verified today, and what to improve before the calculations are extended.
 | No project-specific content in the app (after 6.0.7) | New projects get a general safety checklist (`NEW_PROJECT_TEMPLATE`, no hall, valve or procedure names; `BUILTIN_V1` unchanged for old projects without a checklist file). "Copy checklist from another project" in the checklist editor (new ids, nothing saved before Save; read-only `/other_projects` in its own blueprint, reusable for other copy features). New sensors and cameras no longer start with "Kistler" or a fixed chamber origin: the origin list comes from the project's records, and a new record takes the origin its mapping shares. Old "VH2D-Project" demo lookups made generic; VH2D example texts made neutral | [checklist_definition.py](../../backend/modules/checklist_definition.py), [project_sources.py](../../backend/routes/project_sources.py), [CopyFromProject.jsx](../../frontend/src/components/CopyFromProject.jsx), [coordinateOrigins.js](../../frontend/src/utils/coordinateOrigins.js) |
 | Safety Checks and Equipment & Setup (after 6.0.7) | Checklist tab: "Checks" renamed "Safety Checks"; Safety Checks, Safety Procedures and Equipment & Setup cards fold to one status line (remembered per project in localStorage via `useStoredOpen`). New Equipment & Setup list in `Reports/equipment.json` (`exda-equipment/1`; own blueprint `/get_equipment`, `/save_equipment`, tracked saves): groups of items with quantity and note, one tick ("ready") or, in travel mode, packed / on site / returned (group counts, bars and folding follow the list's current step, `currentStep` / `groupProgress`); never reset with the safety checks, not part of READY (shown as its own line, `bg-info` bars, in the Checklist Progress card). No file until the user starts one (7 standard groups) or copies one from another project (new ids, no ticks). Ticks show at once and are saved in order (quick clicks queued). In the Metadata Report (CSV section, PDF page) | [equipment.py](../../backend/modules/equipment.py), [routes/equipment.py](../../backend/routes/equipment.py), [EquipmentCard.jsx](../../frontend/src/components/EquipmentCard.jsx), [equipment.js](../../frontend/src/utils/equipment.js) |
 | Data-integrity review (after 6.1.0) | Review of every path that writes project data (2 December 2026); results in section 7 (S10–S15). Fixed: (1) **unreadable JSON is never replaced**: `save_text_tracked` raises `UnreadableFileError` (409, `unreadableFile: true`) when a `.json` file exists but is empty or not valid JSON, instead of overwriting it with a History copy; (2) **damaged plan or checklist ticks are reported at open**: `/get_project_state` returns `planProblems` and `checklistProblem` (before, an unreadable plan was skipped silently, the page opened an empty plan and autosave wrote it); the workspace shows "Some project files cannot be read", does not save that file until the project is opened again, and Save Now saves the other modules and reports "Partly Saved"; (3) **Save Now reads before it writes**: if `/get_sensors_mapping` or `/get_cameras_mapping` fails, that mapping is not saved (before, an empty mapping was saved without `baseVersion`); (4) **delete (archive) only moves a project folder** (not a group or any other folder) and not while another window holds the project lock (423) | [project_store.py](../../backend/modules/project_store.py), `get_project_state` in [state.py](../../backend/routes/state.py), `archive_project` in [project_manager.py](../../backend/modules/project_manager.py), `syncProject` / `savePlan` / `saveProject` in [WorkspacePage.jsx](../../frontend/src/features/workspace/WorkspacePage.jsx), tests in [test_project_store.py](../../backend/tests/test_project_store.py) |
+| EWT at full resolution: F4, F5 (after 6.1.0) | EWT on a project file reads every sample (`/analyze_ewt_file`, `daq_reader`), cuts the time window, and decimates with an anti-alias filter only above 200 000 samples (factor, filter and rates recorded and shown); before, it analysed the plot preview. The unit comes from the file (`auto`), no longer an assumed bar. EWT plot series is a min/max envelope | [ewt_analysis.py](../../backend/modules/ewt_analysis.py) (`analyze_ewt_signal`, `decimate_for_ewt`), `/analyze_ewt_file` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py), [useAnalysisPipeline.js](../../frontend/src/features/workspace/hooks/useAnalysisPipeline.js), [EwtAnalysis.jsx](../../frontend/src/pages/EwtAnalysis.jsx) |
 | Unit from channel name by whole words: F10 (after 6.1.0) | A channel without a unit in the file gets V (trigger) or ppm (concentration) from its name only when a whole word matches (`trigger`, `trig`, `ign`, `ignition`, `ttl`, `volt`, `voltage`; `conc`, `concentration`, `ppm`, `h2cm`, `hydrogen`), after splitting on separators, case changes and digits; "Signal" is no longer a trigger. The reason names the matched word | [channel_units.py](../../backend/modules/channel_units.py), `/preview_multichannel` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py) |
 | Assumed units shown: F19 (after 6.1.0) | Screening channels whose unit is not in the file carry a badge: "unit assumed" (from the channel name or export layout, reason in the tooltip), "no unit in file", or "unit set by you"; in the channel list, chips, plot titles and peak table. Backend adds `unitReason` per channel | [UnitOriginBadge.jsx](../../frontend/src/components/UnitOriginBadge.jsx), `unitOrigin` in [units.js](../../frontend/src/utils/units.js), `/preview_multichannel` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py) |
 | No assumed values: F17, F18 (after 6.1.0) | Gas Mixing no longer starts a run with a 0.9 m chamber and zero volume corrections: values come from the run's own record, or are copied from the project's last saved record with a note naming it, or stay empty so the calculation stops. TPC5 files missing a sample rate, scaling or trigger attribute are refused with a message naming the attribute (no 1 Hz, factor 1, offset 0), in the preview and the full-resolution reader; the preview also refuses channels with different timing | [gasMixing.js](../../frontend/src/utils/gasMixing.js) (`geometryForDraft`), [GasMixing.jsx](../../frontend/src/pages/GasMixing.jsx), [tpc5_parser.py](../../backend/modules/tpc5_parser.py) (`timing_and_scaling`), [daq_reader.py](../../backend/modules/daq_reader.py) |
@@ -326,7 +327,8 @@ sequenceDiagram
 
 ### 3.3 Screening and EWT (preview path)
 
-Screening and EWT use **preview content**. `/read_project_file` reads the
+Screening uses **preview content** (EWT no longer does, see F4: it reads the
+file through `/analyze_ewt_file`). `/read_project_file` reads the
 file and, in fast preview, reduces TPC5/MF4/text to a row limit with a
 **min/max envelope**
 ([signal_reduction.envelope_row_indices](../../backend/modules/signal_reduction.py#L18)):
@@ -335,8 +337,7 @@ peaks equal the true peaks. The content is returned as text, together with
 `sampleInfo` (true sample count, true sampling rate, reduction method).
 `/preview_multichannel` passes `sourceInfo` through to its summary. Screening
 converts units **in the browser**
-([units.js](../../frontend/src/utils/units.js)). EWT sends the text back to
-`/analyze_ewt`. See findings F4 and F5. Details:
+([units.js](../../frontend/src/utils/units.js)). Details:
 [EXDA-Plot-Data-Reduction.md](EXDA-Plot-Data-Reduction.md).
 
 ### 3.4 Screening peak table (full resolution)
@@ -573,26 +574,29 @@ data at 0.05 kPa (a small drift) raises the impulse from 0.4109 to
 upward crossing of `f·pMax` / 0 before the peak), report it in `processing`,
 and test it with a shifted window.
 
-**F4 — EWT runs on reduced preview data.** In fast preview the content is
-now a min/max envelope (since 4.0.11; before, every k-th sample). That is
-right for display, but it is no basis for a spectrum. The envelope rows are
-extremes, not a filtered signal, and they are not evenly spaced in time. EWT
-resamples them to a uniform grid and analyses the result, so the energy
-moves to frequencies that are not in the recording, and the EWT `fs` differs
-from the true rate (which `sampleInfo` now reports). The suggested cutoff
-can therefore point at a peak that is not real.
-*Fix:* give EWT the full-resolution channel via `daq_reader` (as the pressure
-analysis does), or decimate with `scipy.signal.decimate` (filtered), and
-record `fs` and the decimation factor.
+**F4 — EWT ran on reduced preview data. Fixed after 6.1.0.** In fast
+preview the content is a min/max envelope: extremes at uneven times, not a
+sampled signal. EWT resampled those rows to a uniform grid, so energy could
+move to frequencies that are not in the recording, and the reported `fs` was
+not the file's rate. *Now* project files go to `POST /analyze_ewt_file`
+(analysis blueprint): `daq_reader.read_channel` reads every sample at the
+file's own rate, the time window is cut, and only a signal longer than
+`EWT_MAX_SAMPLES` (200 000) is reduced, with an anti-alias filter
+(`scipy.signal.decimate`, FIR, zero phase, stages of at most 10; DAQ-1
+1 MHz → 50 kHz, DAQ-2/3 200 kHz → 50 kHz). The result records the original
+and used rate and sample count, the factor and the filter (`summary`,
+`processing`); the EWT page shows them. Files from outside the project still
+use `/analyze_ewt` with their text content. The EWT plot series is now a
+min/max envelope too. On a real week-27 DAQ-1 channel the suggested cutoff is
+unchanged (749 Hz) and the analysis takes 2.1 s instead of 15.7 s. Tests in
+`test_ewt_full_resolution.py`.
 
-**F5 — The EWT unit falls back to `bar`.**
-[useAnalysisPipeline.js:97](../../frontend/src/features/workspace/hooks/useAnalysisPipeline.js#L97)
-sends `DEFAULT_INPUT_UNIT = 'bar'` when the EWT unit is "from file" or unset,
-so a Pa file is scaled ×100 000 as if it were bar. Frequencies and energy
-percentages are scale-invariant, so the suggested cutoff is not affected;
-plotted amplitudes and units are. This breaks the "no unit guessing" rule.
-*Fix:* pass `auto` through (the backend reads the header unit), as the
-pressure analysis does.
+**F5 — The EWT unit fell back to `bar`. Fixed after 6.1.0.** The frontend
+sent `bar` when the EWT unit was "from file", so a Pa file was scaled
+×100 000 (frequencies and energy shares were not affected, amplitudes and
+units were). *Now* it sends `auto`; `/analyze_ewt_file` resolves the unit as
+the pressure analysis does (file header wins, a conflicting selection is an
+error) and reports `unitOrigin`.
 
 ### Medium
 
@@ -794,7 +798,7 @@ right after this review (section 6), followed by F19 (assumed units shown).
 
 | Suite | Files | Tests | Notes |
 | --- | --- | ---: | --- |
-| Backend unittest | 25 in [backend/tests/](../../backend/tests) | 237 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
+| Backend unittest | 26 in [backend/tests/](../../backend/tests) | 242 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
 | Frontend vitest | 22 in [frontend/tests/](../../frontend/tests) | 119 | Gas-mixing logic, technical skills list, Windows paths, units (incl. trigger detection), peak formatting, capabilities cloud, picker start folder, run data files, mappings, versions, formatting, path crumbs, Project Description, Project Team |
 | End-to-end | 2 in [tests/e2e/](../../tests/e2e) | 19 | Playwright; start their own app on 5055/5175 with a temporary projects folder (a running EXDA is not used); need Playwright's Chromium (`npx playwright install chromium`) |
 | Guide media | [docs/EXDA-User-Guide/tools/](../EXDA-User-Guide/tools) | – | Not a test, but it clicks through every MVP tab on synthetic data, so a broken flow shows up when the media are regenerated |
@@ -890,8 +894,8 @@ scripts take units explicitly instead of guessing.
 
 ### 9.4 Order of work
 
-1. Fix F1 (crash) and F5 (EWT unit), which are small and independent
-   (F10 and the audit items F17–F19 are fixed).
+1. Fix F1 (crash), which is small and independent (F4, F5, F10 and the
+   audit items F17–F19 are fixed).
 2. Point the skipped Butterworth test at the existing fixture; remove the
    magnitude guess from both comparison scripts; turn the stored Octave CSVs
    into automated tolerance tests (§9.2).
@@ -907,8 +911,13 @@ scripts take units explicitly instead of guessing.
 
 ## 10. Running the tests
 
+`npm run test:all` runs all backend tests, the frontend unit tests and the
+end-to-end tests (until December 2026 it ran only the 8 calculation reference
+tests of the backend). What each test file checks:
+[tests/README.md](../../tests/README.md).
+
 ```bash
-# backend (from the repository root)
+# backend (from the repository root); also: npm run test:backend:all
 python3 -m unittest discover -s backend/tests -v
 
 # frontend

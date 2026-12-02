@@ -63,7 +63,7 @@ Run all calculation verification checks:
 npm run test:backend
 ```
 
-Run full verification sequence (backend + frontend unit + E2E):
+Run full verification sequence (all backend tests + frontend unit + E2E):
 
 ```bash
 npm run test:all
