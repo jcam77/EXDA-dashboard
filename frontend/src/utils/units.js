@@ -79,3 +79,29 @@ export const getDisplayUnitFromSetting = (inputUnit, convertToKpa) => {
 // the screening peak table.
 export const isVoltageOrTrigger = (channel, unitToken) =>
   unitToken === 'v' || unitToken === 'mv' || normalizeUnitToken(channel?.role) === 'trigger';
+
+// Where a channel's unit comes from (finding F19), for a badge next to the unit:
+// kind 'file' (stated in the file or a documented logger convention; no badge),
+// 'assumed' (no unit in the file; taken from the channel name or the export
+// layout), 'unknown' (no unit; raw values) or 'override' (chosen by the user).
+// `override` is the per-channel unit choice (FROM_FILE_UNIT = none).
+export const unitOrigin = (channel, override) => {
+  const reason = String(channel?.unitReason || '').trim();
+  if (override && override !== FROM_FILE_UNIT) {
+    const detected = channel?.unit && channel.unit !== 'raw' ? channel.unit : 'no unit';
+    return {
+      kind: 'override',
+      label: 'unit set by you',
+      title: `You set this channel to ${override}. Detected: ${detected}.${reason ? ` ${reason}` : ''}`,
+    };
+  }
+  const source = String(channel?.unitSource || '').trim().toLowerCase();
+  if (source === 'assumed') {
+    return { kind: 'assumed', label: 'unit assumed', title: reason || 'No unit in the file; the unit was assumed.' };
+  }
+  if (source === 'unknown') {
+    return { kind: 'unknown', label: 'no unit in file', title: reason || 'No unit in the file; values are shown as recorded.' };
+  }
+  return { kind: 'file', label: '', title: reason || (source ? `Unit from: ${channel.unitSource}` : '') };
+};
+

@@ -18,7 +18,7 @@ verified today, and what to improve before the calculations are extended.
   refer to (`pressure_analysis`, `ewt_analysis`, `gas_mixing`,
   `flame_analysis`, `useAnalysisPipeline`) have not changed since, so
   F1–F16 still apply. F17–F19 come from the
-  "no default values" audit of November 2026; F17 and F18 were fixed after
+  "no default values" audit of November 2026; F17–F19 were fixed after
   6.1.0.
 - **Evidence:** every finding in section 6 was checked against the code;
   the numbers quoted were reproduced by running the current code.
@@ -61,6 +61,7 @@ verified today, and what to improve before the calculations are extended.
 | No project-specific content in the app (after 6.0.7) | New projects get a general safety checklist (`NEW_PROJECT_TEMPLATE`, no hall, valve or procedure names; `BUILTIN_V1` unchanged for old projects without a checklist file). "Copy checklist from another project" in the checklist editor (new ids, nothing saved before Save; read-only `/other_projects` in its own blueprint, reusable for other copy features). New sensors and cameras no longer start with "Kistler" or a fixed chamber origin: the origin list comes from the project's records, and a new record takes the origin its mapping shares. Old "VH2D-Project" demo lookups made generic; VH2D example texts made neutral | [checklist_definition.py](../../backend/modules/checklist_definition.py), [project_sources.py](../../backend/routes/project_sources.py), [CopyFromProject.jsx](../../frontend/src/components/CopyFromProject.jsx), [coordinateOrigins.js](../../frontend/src/utils/coordinateOrigins.js) |
 | Safety Checks and Equipment & Setup (after 6.0.7) | Checklist tab: "Checks" renamed "Safety Checks"; Safety Checks, Safety Procedures and Equipment & Setup cards fold to one status line (remembered per project in localStorage via `useStoredOpen`). New Equipment & Setup list in `Reports/equipment.json` (`exda-equipment/1`; own blueprint `/get_equipment`, `/save_equipment`, tracked saves): groups of items with quantity and note, one tick ("ready") or, in travel mode, packed / on site / returned (group counts, bars and folding follow the list's current step, `currentStep` / `groupProgress`); never reset with the safety checks, not part of READY (shown as its own line, `bg-info` bars, in the Checklist Progress card). No file until the user starts one (7 standard groups) or copies one from another project (new ids, no ticks). Ticks show at once and are saved in order (quick clicks queued). In the Metadata Report (CSV section, PDF page) | [equipment.py](../../backend/modules/equipment.py), [routes/equipment.py](../../backend/routes/equipment.py), [EquipmentCard.jsx](../../frontend/src/components/EquipmentCard.jsx), [equipment.js](../../frontend/src/utils/equipment.js) |
 | Data-integrity review (after 6.1.0) | Review of every path that writes project data (2 December 2026); results in section 7 (S10–S15). Fixed: (1) **unreadable JSON is never replaced**: `save_text_tracked` raises `UnreadableFileError` (409, `unreadableFile: true`) when a `.json` file exists but is empty or not valid JSON, instead of overwriting it with a History copy; (2) **damaged plan or checklist ticks are reported at open**: `/get_project_state` returns `planProblems` and `checklistProblem` (before, an unreadable plan was skipped silently, the page opened an empty plan and autosave wrote it); the workspace shows "Some project files cannot be read", does not save that file until the project is opened again, and Save Now saves the other modules and reports "Partly Saved"; (3) **Save Now reads before it writes**: if `/get_sensors_mapping` or `/get_cameras_mapping` fails, that mapping is not saved (before, an empty mapping was saved without `baseVersion`); (4) **delete (archive) only moves a project folder** (not a group or any other folder) and not while another window holds the project lock (423) | [project_store.py](../../backend/modules/project_store.py), `get_project_state` in [state.py](../../backend/routes/state.py), `archive_project` in [project_manager.py](../../backend/modules/project_manager.py), `syncProject` / `savePlan` / `saveProject` in [WorkspacePage.jsx](../../frontend/src/features/workspace/WorkspacePage.jsx), tests in [test_project_store.py](../../backend/tests/test_project_store.py) |
+| Assumed units shown: F19 (after 6.1.0) | Screening channels whose unit is not in the file carry a badge: "unit assumed" (from the channel name or export layout, reason in the tooltip), "no unit in file", or "unit set by you"; in the channel list, chips, plot titles and peak table. Backend adds `unitReason` per channel | [UnitOriginBadge.jsx](../../frontend/src/components/UnitOriginBadge.jsx), `unitOrigin` in [units.js](../../frontend/src/utils/units.js), `/preview_multichannel` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py) |
 | No assumed values: F17, F18 (after 6.1.0) | Gas Mixing no longer starts a run with a 0.9 m chamber and zero volume corrections: values come from the run's own record, or are copied from the project's last saved record with a note naming it, or stay empty so the calculation stops. TPC5 files missing a sample rate, scaling or trigger attribute are refused with a message naming the attribute (no 1 Hz, factor 1, offset 0), in the preview and the full-resolution reader; the preview also refuses channels with different timing | [gasMixing.js](../../frontend/src/utils/gasMixing.js) (`geometryForDraft`), [GasMixing.jsx](../../frontend/src/pages/GasMixing.jsx), [tpc5_parser.py](../../backend/modules/tpc5_parser.py) (`timing_and_scaling`), [daq_reader.py](../../backend/modules/daq_reader.py) |
 | Release script (6.0.2–6.0.5) | `--push-only` commits allowed changes and pushes the development branch without a release; releases and push-only ask for the commit message; each release writes its version into the user guide, the design guide and this overview (`VERSION_DOCS`) and, after 6.0.5, rebuilds the Word user guide (python-docx, test-built before `main` is touched) | [versioning.sh](../../versioning.sh), [VERSIONING.md](../../VERSIONING.md) |
 
@@ -687,7 +688,7 @@ origin in the UI.
 The audit checked that results are computed only from values the user gave
 or the file recorded. Item #1 is fixed: the fast preview used to hide peaks,
 by up to 46% on a real 1 MHz file, and now uses the min/max envelope.
-Item #3 is F9 above. Items #2, #4 and #5 are still open:
+Item #3 is F9 above. Items #2, #4 and #5 (F17–F19) were fixed after 6.1.0:
 
 **F17 — Gas mixing prefilled the chamber geometry and the volume
 corrections (high). Fixed after 6.1.0.** A new record started with
@@ -718,14 +719,21 @@ current projects (406 channels): all attributes present, timing identical
 across channels, all still read. Tests in `test_signal_reduction.py`
 (`Tpc5MissingAttributeTests`).
 
-**F19 — The UI does not show units that were assumed (medium).**
-`/preview_multichannel` returns a `unitSource` per channel (`file header`,
-`assumed` from the channel name, or `unknown`;
-[calculation_api_routes.py:412](../../backend/routes/calculation_api_routes.py#L412)),
-but the screening page never shows it. A unit taken from the channel name
-(see F10) therefore looks the same as one read from the file.
-*Fix:* show an "assumed" badge next to the channel unit and in the peak
-table.
+**F19 — The UI did not show units that were assumed (medium). Fixed after
+6.1.0.** `/preview_multichannel` returned a `unitSource` per channel, but the
+screening page never showed it, so a unit taken from the channel name (see
+F10) looked the same as one read from the file. *Now* each channel also gets
+a `unitReason` (e.g. 'No unit in the file; V assumed because the channel name
+contains "trigger"'), and `unitOrigin` in
+[units.js](../../frontend/src/utils/units.js) turns it into a badge
+([UnitOriginBadge.jsx](../../frontend/src/components/UnitOriginBadge.jsx)):
+"unit assumed" or "no unit in file" (warning colour, reason in the tooltip),
+"unit set by you" for a manual override, nothing for a unit from the file or
+a documented logger convention (BGA `Conc*_TC` = ppm). Shown in the channel
+list, the channel chips, the plot titles (also in compare mode) and the peak
+table. F10 (name matching by substring, e.g. "ign" in "signal") is not
+changed: the badge now makes such a guess visible. Tests in
+`test_signal_reduction.py` (`UnitOriginTests`) and `units-trigger.test.js`.
 
 ---
 
@@ -771,7 +779,7 @@ recreated or split: that window's saves fail with "Project path not found".
 
 F17 (Gas Mixing chamber prefill) and F18 (TPC5 values assumed when attributes
 are missing), which could change recorded or screened values, were fixed
-right after this review (section 6). F19 (assumed units not shown) remains.
+right after this review (section 6), followed by F19 (assumed units shown).
 
 ---
 
@@ -781,8 +789,8 @@ right after this review (section 6). F19 (assumed units not shown) remains.
 
 | Suite | Files | Tests | Notes |
 | --- | --- | ---: | --- |
-| Backend unittest | 24 in [backend/tests/](../../backend/tests) | 231 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
-| Frontend vitest | 22 in [frontend/tests/](../../frontend/tests) | 116 | Gas-mixing logic, technical skills list, Windows paths, units (incl. trigger detection), peak formatting, capabilities cloud, picker start folder, run data files, mappings, versions, formatting, path crumbs, Project Description, Project Team |
+| Backend unittest | 24 in [backend/tests/](../../backend/tests) | 233 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
+| Frontend vitest | 22 in [frontend/tests/](../../frontend/tests) | 119 | Gas-mixing logic, technical skills list, Windows paths, units (incl. trigger detection), peak formatting, capabilities cloud, picker start folder, run data files, mappings, versions, formatting, path crumbs, Project Description, Project Team |
 | End-to-end | 2 in [tests/e2e/](../../tests/e2e) | 19 | Playwright; start their own app on 5055/5175 with a temporary projects folder (a running EXDA is not used); need Playwright's Chromium (`npx playwright install chromium`) |
 | Guide media | [docs/EXDA-User-Guide/tools/](../EXDA-User-Guide/tools) | – | Not a test, but it clicks through every MVP tab on synthetic data, so a broken flow shows up when the media are regenerated |
 | Octave comparison | [backend/tests/scripts/comparison/](../../backend/tests/scripts/comparison) | – | Manual scripts writing CSVs to `backend/tests/results/` |
@@ -877,9 +885,8 @@ scripts take units explicitly instead of guessing.
 
 ### 9.4 Order of work
 
-1. Fix F1 (crash) and F5 (EWT unit), which are small and independent, and
-   the open audit item F19 (F17 and F18 are fixed), which affects the MVP
-   screening directly.
+1. Fix F1 (crash) and F5 (EWT unit), which are small and independent
+   (the audit items F17–F19 are fixed), and F10 (whole-word name matching).
 2. Point the skipped Butterworth test at the existing fixture; remove the
    magnitude guess from both comparison scripts; turn the stored Octave CSVs
    into automated tolerance tests (§9.2).

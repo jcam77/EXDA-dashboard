@@ -565,6 +565,13 @@ between those points, tick **Full Resolution** or set a time window.
   only as a unit change (tick or untick *Convert pressure to kPa*); a trigger
   channel in V stays in V. A channel's unit can be changed by hand if the file has
   none.
+- **A unit that is not in the file is marked.** If the file gives no unit for a
+  channel, EXDA shows **unit assumed** when it took one from the channel name
+  (for example V for a channel called *Trigger*) or from the export layout, and
+  **no unit in file** when it shows the raw values. Point at the badge to see why.
+  A unit you chose by hand shows **unit set by you**. The badges appear in the
+  channel list, above each plot and in the peak table; check those channels
+  before you trust the values.
 
 **Peak pressures.** Under the plot, set the time range of the event (**Start** and
 **End**, in s) and click **Calculate peaks**. The range is shaded in the plot.

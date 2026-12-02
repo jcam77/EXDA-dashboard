@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Gauge, RefreshCw } from 'lucide-react';
 import { formatPeakValue, stripUnitSuffix, unitSuffix } from '../utils/peakFormat';
 import { convertValueByUnit, isVoltageOrTrigger } from '../utils/units';
+import UnitOriginBadge from './UnitOriginBadge';
 
 const INPUT = 'w-28 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground outline-none focus:border-primary/60';
 
@@ -14,6 +15,7 @@ const PeakTable = ({
   filePath,
   channels,
   unitTokenFor,
+  unitOriginFor = () => null,
   convertToKpa,
   range,
   onRangeChange,
@@ -161,6 +163,7 @@ const PeakTable = ({
                     {recorded && recorded.toLowerCase() !== unit.toLowerCase() && (
                       <span className="ml-2 text-[11px] text-muted-foreground">recorded in {recorded}</span>
                     )}
+                    <UnitOriginBadge origin={unitOriginFor(channel)} className="ml-2" />
                   </td>
                   <td className="py-1.5 pr-4 text-right font-mono">
                     {use && row && Number.isFinite(max) ? (

@@ -3,7 +3,8 @@ import { SERIES_CSS } from '../utils/themeColors';
 import { RefreshCw, Shield } from 'lucide-react';
 import HighResMultiChannelPlot from '../components/HighResMultiChannelPlot';
 import PeakTable from '../components/PeakTable';
-import { FROM_FILE_UNIT, UNIT_OPTIONS_WITH_FILE, convertValueByUnit, getChannelDisplayUnit, isVoltageOrTrigger, normalizeUnitToken } from '../utils/units';
+import { FROM_FILE_UNIT, UNIT_OPTIONS_WITH_FILE, convertValueByUnit, getChannelDisplayUnit, isVoltageOrTrigger, normalizeUnitToken, unitOrigin } from '../utils/units';
+import UnitOriginBadge from '../components/UnitOriginBadge';
 
 // Channel colours: theme tokens --series-1..8 (CSS; the plot resolves them for its canvas).
 const CHANNEL_COLORS = SERIES_CSS;
@@ -488,6 +489,11 @@ const RawDataScreeningCorePage = ({ apiBaseUrl, projectPath, selectedCases = [],
     },
     [channelUnitOverrides]
   );
+  // Where each channel's unit comes from (file, assumed, none, set by the user): F19.
+  const originFor = useCallback(
+    (channel) => unitOrigin(channel, channelUnitOverrides[channel?.key]),
+    [channelUnitOverrides]
+  );
 
   const selectedChannels = useMemo(() => {
     if (!channels.length) return [];
@@ -707,6 +713,7 @@ const RawDataScreeningCorePage = ({ apiBaseUrl, projectPath, selectedCases = [],
           color: CHANNEL_COLORS[idx % CHANNEL_COLORS.length],
           label: uniqueLabel,
           sourceLabel: channelMeta?.label || `Channel ${channelIndex + 1}`,
+          unitOrigin: unitOrigin(channelMeta, isConcentrationMode ? undefined : compareUnitOverrides[path]),
           sourceUnit: isConcentrationMode
             ? (concentrationIsPpm
                 ? (convertPpmToVolPercent ? 'vol.%' : 'ppm')
@@ -761,6 +768,7 @@ const RawDataScreeningCorePage = ({ apiBaseUrl, projectPath, selectedCases = [],
       key: `series_${idx}`,
       label: series.label,
       unit: series.sourceUnit || 'raw',
+      unitOrigin: series.unitOrigin,
       role: 'signal',
       index: idx,
     }));
@@ -1121,6 +1129,7 @@ const RawDataScreeningCorePage = ({ apiBaseUrl, projectPath, selectedCases = [],
                     <div className="mb-2 text-xs text-muted-foreground">
                       <span className="text-foreground font-semibold">{channel.label}</span>
                       {channel.unit ? ` (${channel.unit})` : ''}
+                      <UnitOriginBadge origin={channel.unitOrigin} className="ml-2" />
                     </div>
                     <HighResMultiChannelPlot
                       plotData={singleSeriesRows}
@@ -1329,6 +1338,7 @@ const RawDataScreeningCorePage = ({ apiBaseUrl, projectPath, selectedCases = [],
                     <span className="text-foreground font-semibold">{channel.label || `Channel ${channel.index + 1}`}</span>
                     <span>/</span>
                     <span>{getChannelDisplayUnit({ ...channel, unit: resolveUnitToken(channel) }, resolveUnitToken(channel), convertToKpa)}</span>
+                    <UnitOriginBadge origin={originFor(channel)} />
                     <select
                       value={channelUnitOverrides[channel.key] || FROM_FILE_UNIT}
                       onChange={(event) =>
@@ -1375,6 +1385,7 @@ const RawDataScreeningCorePage = ({ apiBaseUrl, projectPath, selectedCases = [],
                     <span className="text-foreground font-semibold">{channel.label || `Channel ${channel.index + 1}`}</span>
                     {channel.unit ? ` (${channel.unit})` : ''}
                     {channel.role ? ` - ${channel.role}` : ''}
+                    <UnitOriginBadge origin={originFor(channel)} className="ml-2" />
                   </div>
                   <HighResMultiChannelPlot
                     plotData={convertedPlotData}
@@ -1396,6 +1407,7 @@ const RawDataScreeningCorePage = ({ apiBaseUrl, projectPath, selectedCases = [],
               filePath={selectedPath}
               channels={convertedChannels}
               unitTokenFor={sourceUnitToken}
+              unitOriginFor={originFor}
               convertToKpa={convertToKpa}
               range={peakRange}
               onRangeChange={(next) => setPeakRangeByPath((prev) => ({ ...prev, [selectedPath]: next }))}
@@ -1418,6 +1430,7 @@ const RawDataScreeningCorePage = ({ apiBaseUrl, projectPath, selectedCases = [],
                   <span className="text-foreground font-semibold">{channel.label || `Channel ${channel.index + 1}`}</span>
                   <span>/</span>
                   <span>{getChannelDisplayUnit({ ...channel, unit: resolveUnitToken(channel) }, resolveUnitToken(channel), convertToKpa)}</span>
+                  <UnitOriginBadge origin={originFor(channel)} />
                   {channel.role ? <span className="text-primary">({channel.role})</span> : null}
                 </span>
               ))}

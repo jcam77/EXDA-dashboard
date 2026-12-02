@@ -349,6 +349,8 @@ def preview_multichannel():
         header_unit_display = {"v": "V", "mv": "mV", "bar": "bar", "mbar": "mbar", "pa": "Pa",
                                "hpa": "hPa", "kpa": "kPa", "mpa": "MPa", "psi": "psi"}
         from_header = [False] * channel_count
+        # Why each unit was chosen, shown in the screening page (F19).
+        unit_reasons = [""] * channel_count
         for idx, label in enumerate(labels):
             token = pressure_analysis.unit_from_channel_label(label)
             if token:
@@ -377,12 +379,16 @@ def preview_multichannel():
         for idx, label in enumerate(labels_lower):
             if from_header[idx]:
                 continue
-            if any(token in label for token in trigger_keywords):
+            trigger_hit = next((token for token in trigger_keywords if token in label), None)
+            concentration_hit = next((token for token in concentration_keywords if token in label), None)
+            if trigger_hit:
                 inferred_units[idx] = "V"
                 inferred_roles[idx] = "trigger"
-            elif any(token in label for token in concentration_keywords):
+                unit_reasons[idx] = f'No unit in the file; V assumed because the channel name contains "{trigger_hit}".'
+            elif concentration_hit:
                 inferred_units[idx] = "ppm"
                 inferred_roles[idx] = "concentration"
+                unit_reasons[idx] = f'No unit in the file; ppm assumed because the channel name contains "{concentration_hit}".'
 
         # 1b) Common acquisition convention:
         # waveform exports with generic Y[n] labels often use the last channel as trigger voltage.
@@ -392,6 +398,8 @@ def preview_multichannel():
             if inferred_units[last_idx] == "raw":
                 inferred_units[last_idx] = "V"
                 inferred_roles[last_idx] = "trigger"
+                unit_reasons[last_idx] = ("No unit in the file; V (trigger) assumed because it is the last channel "
+                                          "of a waveform export with generic Y[n] names.")
 
         # (Magnitude-based trigger detection removed: EXDA-Check B5, no magnitude guessing.)
 
@@ -401,15 +409,26 @@ def preview_multichannel():
                 if inferred_units[idx] == "raw":
                     inferred_units[idx] = "bar"
                     inferred_roles[idx] = "pressure"
+                    unit_reasons[idx] = "No unit in the file; bar assumed for a pressure channel of a waveform export."
 
         for idx, label in enumerate(labels):
+            if from_header[idx]:
+                unit_source = from_header[idx] if isinstance(from_header[idx], str) else "file header"
+                unit_reason = ("Logger convention: BGA Conc*_TC columns are logged in ppm."
+                               if isinstance(from_header[idx], str) else "Unit stated in the file.")
+            elif inferred_units[idx] != "raw":
+                unit_source, unit_reason = "assumed", unit_reasons[idx] or "No unit in the file; unit assumed."
+            else:
+                unit_source, unit_reason = "unknown", "No unit in the file; values are shown as recorded (raw)."
             channels.append(
                 {
                     "index": idx,
                     "key": f"ch_{idx}",
                     "label": label,
                     "unit": inferred_units[idx],
-                    "unitSource": (from_header[idx] if isinstance(from_header[idx], str) else "file header") if from_header[idx] else ("assumed" if inferred_units[idx] != "raw" else "unknown"),
+                    # 'file header' | 'BGA Conc*_TC column (ppm)' | 'assumed' | 'unknown' (F19)
+                    "unitSource": unit_source,
+                    "unitReason": unit_reason,
                     "role": inferred_roles[idx],
                 }
             )

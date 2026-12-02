@@ -111,6 +111,30 @@ class PreviewTests(unittest.TestCase):
         self.assertTrue(summary["downsampleApplied"])
 
 
+class UnitOriginTests(unittest.TestCase):
+    """F19: each channel says where its unit comes from, and why it was assumed."""
+
+    def channels(self, header):
+        rows = "\n".join(f"{i * 0.001:.6g}," + ",".join(str(i % 5) for _ in header) for i in range(50))
+        content = "time," + ",".join(header) + "\n" + rows
+        data = flask_app.test_client().post("/preview_multichannel", json={"content": content, "maxPoints": 100}).get_json()
+        return {c["label"]: c for c in data["channels"]}
+
+    def test_unit_in_header_is_from_the_file(self):
+        channel = self.channels(["P1 [bar]"])["P1 [bar]"]
+        self.assertEqual((channel["unit"], channel["unitSource"]), ("bar", "file header"))
+        self.assertEqual(channel["unitReason"], "Unit stated in the file.")
+
+    def test_unit_from_channel_name_is_marked_assumed_with_the_reason(self):
+        found = self.channels(["Trigger", "H2conc", "P1"])
+        self.assertEqual((found["Trigger"]["unit"], found["Trigger"]["unitSource"]), ("V", "assumed"))
+        self.assertIn('contains "trigger"', found["Trigger"]["unitReason"])
+        self.assertEqual((found["H2conc"]["unit"], found["H2conc"]["unitSource"]), ("ppm", "assumed"))
+        self.assertIn('contains "conc"', found["H2conc"]["unitReason"])
+        self.assertEqual((found["P1"]["unit"], found["P1"]["unitSource"]), ("raw", "unknown"))
+        self.assertIn("raw", found["P1"]["unitReason"])
+
+
 class TextWindowTests(unittest.TestCase):
     """CSV/TXT files with a time window get the same peak-preserving reduction."""
 
