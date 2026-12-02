@@ -33,7 +33,7 @@ verified today, and what to improve before the calculations are extended.
 
 | Area | Change | Where |
 | --- | --- | --- |
-| Preview reduction | Min/max envelope instead of keeping every k-th sample; readers report the true sample count and rate (`sampleInfo`) | [signal_reduction.py](../../backend/modules/signal_reduction.py), [DOWNSAMPLING_FLOW.md](DOWNSAMPLING_FLOW.md) |
+| Preview reduction | Min/max envelope instead of keeping every k-th sample; readers report the true sample count and rate (`sampleInfo`) | [signal_reduction.py](../../backend/modules/signal_reduction.py), [EXDA-Plot-Data-Reduction.md](EXDA-Plot-Data-Reduction.md) |
 | Screening peak table | Max and time of max per selected channel in a required time range, read at full resolution, not saved | [screening_peaks.py](../../backend/modules/screening_peaks.py), `/channel_peaks` in [state.py](../../backend/routes/state.py#L3220), [PeakTable.jsx](../../frontend/src/components/PeakTable.jsx) |
 | Project marker | New projects get `exda-project.json`; older projects are still recognised by their `Plan/` content | [project_manager.py:71](../../backend/modules/project_manager.py#L71) |
 | Project Description | New first tab, stored in `Plan/project_description.json` (own blueprint) | [project_description.py](../../backend/modules/project_description.py), [routes/project_description.py](../../backend/routes/project_description.py) |
@@ -61,6 +61,7 @@ verified today, and what to improve before the calculations are extended.
 | No project-specific content in the app (after 6.0.7) | New projects get a general safety checklist (`NEW_PROJECT_TEMPLATE`, no hall, valve or procedure names; `BUILTIN_V1` unchanged for old projects without a checklist file). "Copy checklist from another project" in the checklist editor (new ids, nothing saved before Save; read-only `/other_projects` in its own blueprint, reusable for other copy features). New sensors and cameras no longer start with "Kistler" or a fixed chamber origin: the origin list comes from the project's records, and a new record takes the origin its mapping shares. Old "VH2D-Project" demo lookups made generic; VH2D example texts made neutral | [checklist_definition.py](../../backend/modules/checklist_definition.py), [project_sources.py](../../backend/routes/project_sources.py), [CopyFromProject.jsx](../../frontend/src/components/CopyFromProject.jsx), [coordinateOrigins.js](../../frontend/src/utils/coordinateOrigins.js) |
 | Safety Checks and Equipment & Setup (after 6.0.7) | Checklist tab: "Checks" renamed "Safety Checks"; Safety Checks, Safety Procedures and Equipment & Setup cards fold to one status line (remembered per project in localStorage via `useStoredOpen`). New Equipment & Setup list in `Reports/equipment.json` (`exda-equipment/1`; own blueprint `/get_equipment`, `/save_equipment`, tracked saves): groups of items with quantity and note, one tick ("ready") or, in travel mode, packed / on site / returned (group counts, bars and folding follow the list's current step, `currentStep` / `groupProgress`); never reset with the safety checks, not part of READY (shown as its own line, `bg-info` bars, in the Checklist Progress card). No file until the user starts one (7 standard groups) or copies one from another project (new ids, no ticks). Ticks show at once and are saved in order (quick clicks queued). In the Metadata Report (CSV section, PDF page) | [equipment.py](../../backend/modules/equipment.py), [routes/equipment.py](../../backend/routes/equipment.py), [EquipmentCard.jsx](../../frontend/src/components/EquipmentCard.jsx), [equipment.js](../../frontend/src/utils/equipment.js) |
 | Data-integrity review (after 6.1.0) | Review of every path that writes project data (2 December 2026); results in section 7 (S10–S15). Fixed: (1) **unreadable JSON is never replaced**: `save_text_tracked` raises `UnreadableFileError` (409, `unreadableFile: true`) when a `.json` file exists but is empty or not valid JSON, instead of overwriting it with a History copy; (2) **damaged plan or checklist ticks are reported at open**: `/get_project_state` returns `planProblems` and `checklistProblem` (before, an unreadable plan was skipped silently, the page opened an empty plan and autosave wrote it); the workspace shows "Some project files cannot be read", does not save that file until the project is opened again, and Save Now saves the other modules and reports "Partly Saved"; (3) **Save Now reads before it writes**: if `/get_sensors_mapping` or `/get_cameras_mapping` fails, that mapping is not saved (before, an empty mapping was saved without `baseVersion`); (4) **delete (archive) only moves a project folder** (not a group or any other folder) and not while another window holds the project lock (423) | [project_store.py](../../backend/modules/project_store.py), `get_project_state` in [state.py](../../backend/routes/state.py), `archive_project` in [project_manager.py](../../backend/modules/project_manager.py), `syncProject` / `savePlan` / `saveProject` in [WorkspacePage.jsx](../../frontend/src/features/workspace/WorkspacePage.jsx), tests in [test_project_store.py](../../backend/tests/test_project_store.py) |
+| Unit from channel name by whole words: F10 (after 6.1.0) | A channel without a unit in the file gets V (trigger) or ppm (concentration) from its name only when a whole word matches (`trigger`, `trig`, `ign`, `ignition`, `ttl`, `volt`, `voltage`; `conc`, `concentration`, `ppm`, `h2cm`, `hydrogen`), after splitting on separators, case changes and digits; "Signal" is no longer a trigger. The reason names the matched word | [channel_units.py](../../backend/modules/channel_units.py), `/preview_multichannel` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py) |
 | Assumed units shown: F19 (after 6.1.0) | Screening channels whose unit is not in the file carry a badge: "unit assumed" (from the channel name or export layout, reason in the tooltip), "no unit in file", or "unit set by you"; in the channel list, chips, plot titles and peak table. Backend adds `unitReason` per channel | [UnitOriginBadge.jsx](../../frontend/src/components/UnitOriginBadge.jsx), `unitOrigin` in [units.js](../../frontend/src/utils/units.js), `/preview_multichannel` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py) |
 | No assumed values: F17, F18 (after 6.1.0) | Gas Mixing no longer starts a run with a 0.9 m chamber and zero volume corrections: values come from the run's own record, or are copied from the project's last saved record with a note naming it, or stay empty so the calculation stops. TPC5 files missing a sample rate, scaling or trigger attribute are refused with a message naming the attribute (no 1 Hz, factor 1, offset 0), in the preview and the full-resolution reader; the preview also refuses channels with different timing | [gasMixing.js](../../frontend/src/utils/gasMixing.js) (`geometryForDraft`), [GasMixing.jsx](../../frontend/src/pages/GasMixing.jsx), [tpc5_parser.py](../../backend/modules/tpc5_parser.py) (`timing_and_scaling`), [daq_reader.py](../../backend/modules/daq_reader.py) |
 | Release script (6.0.2–6.0.5) | `--push-only` commits allowed changes and pushes the development branch without a release; releases and push-only ask for the commit message; each release writes its version into the user guide, the design guide and this overview (`VERSION_DOCS`) and, after 6.0.5, rebuilds the Word user guide (python-docx, test-built before `main` is touched) | [versioning.sh](../../versioning.sh), [VERSIONING.md](../../VERSIONING.md) |
@@ -244,6 +245,7 @@ Sizes are lines of code (tracked files, November 2026).
 | [modules/signal_reduction.py](../../backend/modules/signal_reduction.py) | 69 | Min/max envelope row selection, `reduction_info`, median sampling rate |
 | [modules/output_format.py](../../backend/modules/output_format.py) | 56 | Fixed-precision formatting for exports |
 | [modules/skills_catalog.py](../../backend/modules/skills_catalog.py) | 142 | Team list of technical skills (`EXDA-Projects/exda-skills.json`; built-in default until the first skill is added), add with duplicate check |
+| [modules/channel_units.py](../../backend/modules/channel_units.py) | 50 | Unit hint from a channel name by whole words (V / ppm), only for channels without a unit in the file (F10) |
 | [modules/screening_peaks.py](../../backend/modules/screening_peaks.py) | 44 | Required time range, max and time of max in that range |
 | [modules/aira_multi_role.py](../../backend/modules/aira_multi_role.py) | 266 | Not imported anywhere (candidate for removal) |
 | [tests/](../../backend/tests) | 18 files | unittest suites, reference data, Octave comparison scripts, third-party EWT toolbox |
@@ -335,7 +337,7 @@ peaks equal the true peaks. The content is returned as text, together with
 converts units **in the browser**
 ([units.js](../../frontend/src/utils/units.js)). EWT sends the text back to
 `/analyze_ewt`. See findings F4 and F5. Details:
-[DOWNSAMPLING_FLOW.md](DOWNSAMPLING_FLOW.md).
+[EXDA-Plot-Data-Reduction.md](EXDA-Plot-Data-Reduction.md).
 
 ### 3.4 Screening peak table (full resolution)
 
@@ -651,14 +653,18 @@ and checked, not changed silently:
 standard temperature a recorded per-DAQ/MFC property, and add an
 uncertainty estimate (linear propagation is enough here).
 
-**F10 — Name-based unit guessing can mislabel channels.**
-[calculation_api_routes.py:368](../../backend/routes/calculation_api_routes.py#L368)
-marks a channel without a header unit as a trigger (V) when its name contains
-`ign` (which also matches "s**ign**al") or `volt`, and as ppm when it
-contains `conc`/`hydrogen`. It only applies when the header has no unit, but
-it is magnitude-free guessing by name.
-*Fix:* match whole words/tokens and show "unit from channel name" as the
-origin in the UI.
+**F10 — Name-based unit guessing could mislabel channels. Fixed after
+6.1.0.** A channel without a header unit was marked as a trigger (V) when its
+name *contained* `ign` (which also matches "s**ign**al") or `volt`, and as ppm
+when it contained `conc`/`hydrogen`. *Now*
+[channel_units.py](../../backend/modules/channel_units.py) compares whole
+words: the name is split on separators, case changes and digits
+("5280A_TriggerIn" → … `trigger` …, "H2conc" → … `conc`), so "Signal",
+"Revolt" or "concrete" no longer match. The hint is still only used when the
+file has no unit, and the screening page marks it "unit assumed" with the
+matched word (F19). On the current projects' raw files the result is
+unchanged: the only unit-less channel matched by name is `5280A_TriggerIn`
+(V, before and after). Tests in `test_channel_units.py`.
 
 ### Low
 
@@ -731,8 +737,7 @@ contains "trigger"'), and `unitOrigin` in
 "unit set by you" for a manual override, nothing for a unit from the file or
 a documented logger convention (BGA `Conc*_TC` = ppm). Shown in the channel
 list, the channel chips, the plot titles (also in compare mode) and the peak
-table. F10 (name matching by substring, e.g. "ign" in "signal") is not
-changed: the badge now makes such a guess visible. Tests in
+table. F10 (name matching) was then changed to whole words. Tests in
 `test_signal_reduction.py` (`UnitOriginTests`) and `units-trigger.test.js`.
 
 ---
@@ -789,7 +794,7 @@ right after this review (section 6), followed by F19 (assumed units shown).
 
 | Suite | Files | Tests | Notes |
 | --- | --- | ---: | --- |
-| Backend unittest | 24 in [backend/tests/](../../backend/tests) | 233 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
+| Backend unittest | 25 in [backend/tests/](../../backend/tests) | 237 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
 | Frontend vitest | 22 in [frontend/tests/](../../frontend/tests) | 119 | Gas-mixing logic, technical skills list, Windows paths, units (incl. trigger detection), peak formatting, capabilities cloud, picker start folder, run data files, mappings, versions, formatting, path crumbs, Project Description, Project Team |
 | End-to-end | 2 in [tests/e2e/](../../tests/e2e) | 19 | Playwright; start their own app on 5055/5175 with a temporary projects folder (a running EXDA is not used); need Playwright's Chromium (`npx playwright install chromium`) |
 | Guide media | [docs/EXDA-User-Guide/tools/](../EXDA-User-Guide/tools) | – | Not a test, but it clicks through every MVP tab on synthetic data, so a broken flow shows up when the media are regenerated |
@@ -886,7 +891,7 @@ scripts take units explicitly instead of guessing.
 ### 9.4 Order of work
 
 1. Fix F1 (crash) and F5 (EWT unit), which are small and independent
-   (the audit items F17–F19 are fixed), and F10 (whole-word name matching).
+   (F10 and the audit items F17–F19 are fixed).
 2. Point the skipped Butterworth test at the existing fixture; remove the
    magnitude guess from both comparison scripts; turn the stored Octave CSVs
    into automated tolerance tests (§9.2).
