@@ -6,7 +6,6 @@ import csv
 from pathlib import Path
 import sys
 
-import numpy as np
 
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -14,7 +13,7 @@ BACKEND_ROOT = REPO_ROOT / "backend"
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from modules import pressure_analysis  # noqa: E402
+from modules import daq_reader, pressure_analysis  # noqa: E402
 
 REFERENCE_DATA_DIR = REPO_ROOT / "backend" / "tests" / "reference_data"
 RESULTS_DIR = REPO_ROOT / "backend" / "tests" / "results"
@@ -27,36 +26,24 @@ INPUTS = {
 OUTPUT_CSV = RESULTS_DIR / "pressure_metrics_python.csv"
 
 
-def csv_to_content(path: Path) -> str:
-    """Convert CSV columns to parser-compatible whitespace format."""
-    data = np.loadtxt(path, delimiter=",")
-    if data.ndim != 2 or data.shape[1] < 2:
-        raise ValueError(f"Expected at least two columns in {path}")
-    lines = [f"{float(t):.12g} {float(p):.12g}" for t, p in data[:, :2]]
-    return "\n".join(lines)
+# The fixtures are gauge pressure in kPa (stated, not guessed from magnitude).
+INPUT_UNIT = "kPa"
+CUTOFF_HZ = 20.0
+ORDER = 4
+END_FRACTION = 0.05  # end threshold 5 % of Pmax (decay 95 %)
 
 
-def metric_row(content: str, use_raw: bool) -> dict[str, float | str]:
-    """Run pressure analysis and return full-precision metrics."""
-    t, val = pressure_analysis.parse_data_content(content)
-    if t is None or val is None:
-        raise RuntimeError("Parse Error")
-
-    if np.max(np.abs(val)) > 1000:
-        val = (val - 101325.0) / 1000.0
-
-    if use_raw:
-        t_proc, p_proc = t, val
-    else:
-        t_proc, p_proc = pressure_analysis.apply_butterworth(t, val, cutoff_hz=20.0, order=4)
-
-    p_max, t_max, impulse, status = pressure_analysis.calculate_metrics(t_proc, p_proc, user_setting=0.05)
-    return {
-        "pMax": float(p_max),
-        "tMax": float(t_max),
-        "impulse": float(impulse),
-        "status": str(status),
-    }
+def metric_row(path: Path, use_raw: bool) -> dict[str, float | str]:
+    """Metrics exactly as EXDA computes them for a project file: daq_reader reads the
+    file, analyze_pressure_signal processes it (full precision)."""
+    t, y, _source = daq_reader.read_channel(str(path), 0)
+    result = pressure_analysis.analyze_pressure_signal(
+        t, y, file_unit=INPUT_UNIT, input_unit="auto", convert_to_kpa=True,
+        use_raw=use_raw, cutoff=CUTOFF_HZ, order=ORDER, impulse_drop=END_FRACTION,
+    )
+    values = result["processing"]["metricValues"]
+    status = str(result["metrics"]["status"]).split(". ")[0]
+    return {"pMax": values["pMax"], "tMax": values["tMax"], "impulse": values["impulse"], "status": status}
 
 
 def main() -> int:
@@ -66,8 +53,7 @@ def main() -> int:
 
     rows: list[list[str]] = []
     for series, path in INPUTS.items():
-        content = csv_to_content(path)
-        metrics = metric_row(content, use_raw=(series != "noisy_filtered"))
+        metrics = metric_row(path, use_raw=(series != "noisy_filtered"))
         rows.append(
             [
                 series,

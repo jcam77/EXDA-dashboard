@@ -469,6 +469,9 @@ def analyze_pressure_signal(
         "impulseEndFraction": impulse_fraction,
         "plot": f"min/max envelope over {PLOT_ENVELOPE_BINS} bins (display only)",
         "warnings": warnings,
+        # Full-precision metrics (the "metrics" strings are rounded to 4 decimals;
+        # finding F11). Used by the reference comparison with Octave.
+        "metricValues": {"pMax": float(p_max), "tMax": float(t_max), "impulse": float(impulse)},
     }
     return {
         "metrics": {

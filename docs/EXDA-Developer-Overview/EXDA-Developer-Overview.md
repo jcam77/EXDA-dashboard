@@ -61,7 +61,8 @@ verified today, and what to improve before the calculations are extended.
 | No project-specific content in the app (after 6.0.7) | New projects get a general safety checklist (`NEW_PROJECT_TEMPLATE`, no hall, valve or procedure names; `BUILTIN_V1` unchanged for old projects without a checklist file). "Copy checklist from another project" in the checklist editor (new ids, nothing saved before Save; read-only `/other_projects` in its own blueprint, reusable for other copy features). New sensors and cameras no longer start with "Kistler" or a fixed chamber origin: the origin list comes from the project's records, and a new record takes the origin its mapping shares. Old "VH2D-Project" demo lookups made generic; VH2D example texts made neutral | [checklist_definition.py](../../backend/modules/checklist_definition.py), [project_sources.py](../../backend/routes/project_sources.py), [CopyFromProject.jsx](../../frontend/src/components/CopyFromProject.jsx), [coordinateOrigins.js](../../frontend/src/utils/coordinateOrigins.js) |
 | Safety Checks and Equipment & Setup (after 6.0.7) | Checklist tab: "Checks" renamed "Safety Checks"; Safety Checks, Safety Procedures and Equipment & Setup cards fold to one status line (remembered per project in localStorage via `useStoredOpen`). New Equipment & Setup list in `Reports/equipment.json` (`exda-equipment/1`; own blueprint `/get_equipment`, `/save_equipment`, tracked saves): groups of items with quantity and note, one tick ("ready") or, in travel mode, packed / on site / returned (group counts, bars and folding follow the list's current step, `currentStep` / `groupProgress`); never reset with the safety checks, not part of READY (shown as its own line, `bg-info` bars, in the Checklist Progress card). No file until the user starts one (7 standard groups) or copies one from another project (new ids, no ticks). Ticks show at once and are saved in order (quick clicks queued). In the Metadata Report (CSV section, PDF page) | [equipment.py](../../backend/modules/equipment.py), [routes/equipment.py](../../backend/routes/equipment.py), [EquipmentCard.jsx](../../frontend/src/components/EquipmentCard.jsx), [equipment.js](../../frontend/src/utils/equipment.js) |
 | Data-integrity review (after 6.1.0) | Review of every path that writes project data (2 December 2026); results in section 7 (S10–S15). Fixed: (1) **unreadable JSON is never replaced**: `save_text_tracked` raises `UnreadableFileError` (409, `unreadableFile: true`) when a `.json` file exists but is empty or not valid JSON, instead of overwriting it with a History copy; (2) **damaged plan or checklist ticks are reported at open**: `/get_project_state` returns `planProblems` and `checklistProblem` (before, an unreadable plan was skipped silently, the page opened an empty plan and autosave wrote it); the workspace shows "Some project files cannot be read", does not save that file until the project is opened again, and Save Now saves the other modules and reports "Partly Saved"; (3) **Save Now reads before it writes**: if `/get_sensors_mapping` or `/get_cameras_mapping` fails, that mapping is not saved (before, an empty mapping was saved without `baseVersion`); (4) **delete (archive) only moves a project folder** (not a group or any other folder) and not while another window holds the project lock (423) | [project_store.py](../../backend/modules/project_store.py), `get_project_state` in [state.py](../../backend/routes/state.py), `archive_project` in [project_manager.py](../../backend/modules/project_manager.py), `syncProject` / `savePlan` / `saveProject` in [WorkspacePage.jsx](../../frontend/src/features/workspace/WorkspacePage.jsx), tests in [test_project_store.py](../../backend/tests/test_project_store.py) |
-| AiRA models: local first, cloud marked (after 6.1.0) | `/ai_health` and `/get_models` list only installed models, local ones first, each with a `cloud` flag (`remote_host` or a tag ending in `cloud`); the page marks them "(this computer)" / "(cloud)" and its badge follows the selected model ("On this computer" / "Cloud model") instead of a fixed "Cloud-Powered". An Ollama 402/429 (cloud allowance used up) gives a "[Cloud limit: …]" message and a "Cloud Limit" badge instead of "AI Offline". Before, the four preferred cloud models were always listed first, installed or not | `is_cloud_model`, `order_models`, `cloud_limit_message` in [ai.py](../../backend/routes/ai.py), [AiRA.jsx](../../frontend/src/pages/AiRA.jsx) |
+| Octave reference automated; stable time sort (after 6.1.0) | `test_octave_reference.py` compares EXDA's pressure metrics (read like a project file: `daq_reader` → `analyze_pressure_signal`) with the stored Octave CSV: raw ±1e-5, filtered ≤ 1e-3 relative. Comparison scripts take the unit explicitly instead of guessing by magnitude. The text reader's time sort is stable, so repeated time stamps keep the file order (it changed the impulse in the 5th decimal). Full-precision values in `processing.metricValues` | [test_octave_reference.py](../../backend/tests/test_octave_reference.py), [data_parser.py](../../backend/modules/data_parser.py), `backend/tests/scripts/comparison/` |
+| AiRA models: local first, cloud marked (after 6.1.0) | `/ai_health` and `/get_models` list only installed models, local ones first, each with a `cloud` flag (`remote_host` or a tag ending in `cloud`); the page marks them "(this computer)" / "(cloud)" and its badge follows the selected model ("On this computer" / "Cloud model") instead of a fixed "Cloud-Powered". An Ollama 402/429 (cloud allowance used up) gives a "[Cloud limit: …]" message and a "Cloud Limit" badge, and a 410/404 (model retired or missing) a "[Model unavailable: …]" message with Ollama's suggestion and `ollama rm`, instead of "AI Offline". Before, the four preferred cloud models were always listed first, installed or not | `is_cloud_model`, `order_models`, `cloud_limit_message` in [ai.py](../../backend/routes/ai.py), [AiRA.jsx](../../frontend/src/pages/AiRA.jsx) |
 | EWT second pass no longer crashes: F1 (after 6.1.0) | When the second EWT pass (cutoff estimate) fails, the first-pass result is returned with a warning and the cutoff is estimated from its modes, instead of a 500 error | [ewt_analysis.py](../../backend/modules/ewt_analysis.py) (`_ewt_core`) |
 | EWT at full resolution: F4, F5 (after 6.1.0) | EWT on a project file reads every sample (`/analyze_ewt_file`, `daq_reader`), cuts the time window, and decimates with an anti-alias filter only above 200 000 samples (factor, filter and rates recorded and shown); before, it analysed the plot preview. The unit comes from the file (`auto`), no longer an assumed bar. EWT plot series is a min/max envelope | [ewt_analysis.py](../../backend/modules/ewt_analysis.py) (`analyze_ewt_signal`, `decimate_for_ewt`), `/analyze_ewt_file` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py), [useAnalysisPipeline.js](../../frontend/src/features/workspace/hooks/useAnalysisPipeline.js), [EwtAnalysis.jsx](../../frontend/src/pages/EwtAnalysis.jsx) |
 | Unit from channel name by whole words: F10 (after 6.1.0) | A channel without a unit in the file gets V (trigger) or ppm (concentration) from its name only when a whole word matches (`trigger`, `trig`, `ign`, `ignition`, `ttl`, `volt`, `voltage`; `conc`, `concentration`, `ppm`, `h2cm`, `hydrogen`), after splitting on separators, case changes and digits; "Signal" is no longer a trigger. The reason names the matched word | [channel_units.py](../../backend/modules/channel_units.py), `/preview_multichannel` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py) |
@@ -616,6 +617,12 @@ fixture ([backend/tests/results/](../../backend/tests/results)):
 
 The two implementations (ewtpy vs the Empirical-Wavelets toolbox) detect
 different boundaries; Python also gives two modes the same peak (70.28 Hz).
+The author found the same when comparing MATLAB's EWT with the Python one:
+MATLAB's boundary detection is more elaborate (peak detection on a
+regularised spectrum, other detection methods than plain local maxima),
+while ewtpy splits the spectrum at its largest local maxima. The difference
+is in how the frequency bands are chosen, not in the data path (since F4, EWT
+reads the file at full resolution).
 EWT output is therefore **not verified**, and the "guess" labels and the cutoff
 suggestion inherit that.
 *Fix:* fix the boundary-detection settings so both use the same method
@@ -801,7 +808,7 @@ right after this review (section 6), followed by F19 (assumed units shown).
 
 | Suite | Files | Tests | Notes |
 | --- | --- | ---: | --- |
-| Backend unittest | 27 in [backend/tests/](../../backend/tests) | 249 | 4 skipped: need week-27 campaign data (not in the repository) |
+| Backend unittest | 28 in [backend/tests/](../../backend/tests) | 253 | 4 skipped: need week-27 campaign data (not in the repository) |
 | Frontend vitest | 22 in [frontend/tests/](../../frontend/tests) | 119 | Gas-mixing logic, technical skills list, Windows paths, units (incl. trigger detection), peak formatting, capabilities cloud, picker start folder, run data files, mappings, versions, formatting, path crumbs, Project Description, Project Team |
 | End-to-end | 2 in [tests/e2e/](../../tests/e2e) | 19 | Playwright; start their own app on 5055/5175 with a temporary projects folder (a running EXDA is not used); need Playwright's Chromium (`npx playwright install chromium`) |
 | Guide media | [docs/EXDA-User-Guide/tools/](../EXDA-User-Guide/tools) | – | Not a test, but it clicks through every MVP tab on synthetic data, so a broken flow shows up when the media are regenerated |
@@ -811,9 +818,9 @@ right after this review (section 6), followed by F19 (assumed units shown).
 
 | Quantity | Reference | Agreement | Automated? |
 | --- | --- | --- | --- |
-| pMax, tMax (raw) | Octave, 1 fixture | identical to 5 decimals | No (static CSV) |
-| impulse (raw) | Octave | 1e-4 relative (0.41089 vs 0.41093) | No |
-| pMax (filtered 20 Hz) | Octave `filtfilt` | 0.05% (5.53381 vs 5.53673): different edge padding | No |
+| pMax, tMax (raw) | Octave, 1 fixture (2 series) | identical to 5 decimals | Yes (`test_octave_reference.py`, ±1e-5) |
+| impulse (raw) | Octave | identical to 5 decimals (0.41089) | Yes (±1e-5) |
+| pMax, impulse (filtered 20 Hz) | Octave `filtfilt` | pMax identical to 5 decimals (5.53381); impulse 5e-5 relative (0.41374 vs 0.41372) | Yes (≤ 1e-3 relative) |
 | EWT peaks/energies | Octave toolbox | **disagree** (F6) | No |
 | Gas mixing | – | hand values only in tests | – |
 | Analytic pMax/impulse | triangle pulse (6.5, 17.0) | exact | Yes |
@@ -822,13 +829,22 @@ right after this review (section 6), followed by F19 (assumed units shown).
 
 ### Gaps
 
-- **The comparison scripts still use the removed unit guess.** Both the
-  Python script
-  ([verify_pressure_metrics_python.py:45](../../backend/tests/scripts/comparison/python/verify_pressure_metrics_python.py#L45))
-  and the Octave core (`verify_pressure_metrics_core.m`) convert by magnitude
-  (`|y| > 1000 → (y − 101325)/1000`), which the app no longer does. They
-  verify a different chain than the app. The fixture is in kPa, so today's
-  numbers are unaffected.
+- **Fixed after 6.1.0: the comparison scripts no longer guess the unit.** The
+  Python script, the Octave core (`verify_pressure_metrics_core.m`) and the
+  Octave EWT script converted by magnitude (`|y| > 1000 → (y − 101325)/1000`),
+  which the app no longer does. They now take the unit explicitly (`InputUnit`,
+  `inputUnit`; the fixtures are kPa); the regenerated Octave files are
+  unchanged, so the guess never applied to them. The Python script now
+  computes the metrics exactly as the app does (`daq_reader` →
+  `analyze_pressure_signal`), and `test_octave_reference.py` compares that with
+  the stored Octave CSV on every test run.
+- **Fixed after 6.1.0: repeated time stamps keep the file order.** The text
+  reader sorted by time with a non-stable sort, so values at repeated time
+  stamps (21 in the fixture) could swap, which changed the impulse (0.41093
+  instead of 0.41089) and the filtered peak (5.53673 instead of 5.53381). The
+  0.05 % "edge padding" difference to Octave reported here before was this
+  sort. `data_parser` now sorts stably; real DAQ files (strictly increasing
+  time) are not affected.
 - **The in-app verification page compares live Python results with Octave
   results stored once** at fixed settings (20 Hz, order 4, 5%). Changing the
   settings on the page compares different things, and there is no pass/fail
@@ -900,9 +916,10 @@ scripts take units explicitly instead of guessing.
 ### 9.4 Order of work
 
 1. Done after 6.1.0: F1, F4, F5, F10 and the audit items F17–F19.
-2. Remove the magnitude guess from both comparison scripts; turn the stored
-   Octave CSVs into automated tolerance tests (§9.2). (The skipped
-   Butterworth test was pointed at its fixture after 6.1.0.)
+2. Done after 6.1.0: the skipped Butterworth test uses its fixture, the
+   comparison scripts state the unit, and the Octave pressure CSV is an
+   automated tolerance test. Left: more fixtures (one at a real DAQ rate),
+   settings recorded in the reference files, the EWT comparison after F6.
 3. Add L1 analytic tests for impulse (incl. window-start sensitivity, F3) and
    the filter gain at the cutoff.
 4. Decide the impulse start definition (F3) and the EWT input path (F2, F4);

@@ -4,13 +4,15 @@ function metrics = verify_pressure_metrics_core(csvPath, varargin)
 %
 % Usage:
 %   metrics = verify_pressure_metrics_core("experimental_data_001_noisy.csv", ...
-%       "DecayPercent", 50, "CutoffHz", 20, "Order", 4, "UseRaw", false);
+%       "DecayPercent", 50, "CutoffHz", 20, "Order", 4, "UseRaw", false, "InputUnit", "kPa");
 %
 % Notes:
 % - DecayPercent uses UI meaning: 0..99.9 (% allowed drop from Pmax).
 % - End threshold is mapped as: thresholdFraction = (100 - DecayPercent)/100.
-% - If pressure magnitude suggests Pa units (abs max > 1000), it applies:
-%       y_kPa = (y - 101325) / 1000
+% - InputUnit states the unit of the pressure column (kPa, Pa, hPa, mbar, bar,
+%   MPa); values are converted to kPa by that unit only, as EXDA does. Gauge
+%   pressure: no 101325 Pa offset is ever subtracted, and the unit is never
+%   guessed from the magnitude of the values.
 
 opts = parseInputs(varargin{:});
 
@@ -25,10 +27,8 @@ y = data(:, 2);
 [t, idx] = sort(t);
 y = y(idx);
 
-% Match backend pressure unit normalization behavior.
-if max(abs(y)) > 1000
-    y = (y - 101325.0) ./ 1000.0;
-end
+% Unit conversion as in EXDA: by the stated unit only (no magnitude guess).
+y = y .* unitToKpaFactor(opts.InputUnit);
 
 if opts.UseRaw
     tProc = t;
@@ -62,8 +62,26 @@ function opts = parseInputs(varargin)
     addParameter(p, "CutoffHz", 100.0, @(x) isnumeric(x) && isscalar(x));
     addParameter(p, "Order", 4, @(x) isnumeric(x) && isscalar(x));
     addParameter(p, "UseRaw", false, @(x) islogical(x) || isnumeric(x));
+    addParameter(p, "InputUnit", "kPa", @(x) ischar(x) || isstring(x));
     parse(p, varargin{:});
     opts = p.Results;
+end
+
+function factor = unitToKpaFactor(unit)
+    switch lower(strtrim(char(unit)))
+        case "kpa"
+            factor = 1.0;
+        case "pa"
+            factor = 1e-3;
+        case {"hpa", "mbar"}
+            factor = 0.1;
+        case "bar"
+            factor = 100.0;
+        case "mpa"
+            factor = 1000.0;
+        otherwise
+            error("Unsupported InputUnit '%s' (use kPa, Pa, hPa, mbar, bar or MPa).", char(unit));
+    end
 end
 
 function thresholdFraction = decayToThresholdFraction(decayPercent)

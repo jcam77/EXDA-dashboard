@@ -6,6 +6,10 @@
 %
 % Optional overrides through variables before running:
 %   decayPercent, cutoffHz, filterOrder
+%
+% The fixtures are gauge pressure in kPa (stated, not guessed). The automated
+% test backend/tests/test_octave_reference.py compares EXDA with this file at
+% the default settings: decayPercent 95, cutoffHz 20, filterOrder 4.
 
 scriptPath = mfilename("fullpath");
 octaveDir = fileparts(scriptPath);
@@ -38,7 +42,8 @@ cleanRaw = verify_pressure_metrics_core(
     "DecayPercent", decayPercent,
     "CutoffHz", cutoffHz,
     "Order", filterOrder,
-    "UseRaw", true
+    "UseRaw", true,
+    "InputUnit", "kPa"
 );
 
 noisyRaw = verify_pressure_metrics_core(
@@ -46,7 +51,8 @@ noisyRaw = verify_pressure_metrics_core(
     "DecayPercent", decayPercent,
     "CutoffHz", cutoffHz,
     "Order", filterOrder,
-    "UseRaw", true
+    "UseRaw", true,
+    "InputUnit", "kPa"
 );
 
 noisyFiltered = verify_pressure_metrics_core(
@@ -54,7 +60,8 @@ noisyFiltered = verify_pressure_metrics_core(
     "DecayPercent", decayPercent,
     "CutoffHz", cutoffHz,
     "Order", filterOrder,
-    "UseRaw", false
+    "UseRaw", false,
+    "InputUnit", "kPa"
 );
 
 fid = fopen(outPath, "w");

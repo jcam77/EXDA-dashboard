@@ -111,7 +111,7 @@ def _parse_numeric_two_column(lines: list[str]):
 
     t = data[:, time_col]
     y = data[:, signal_cols[0]]
-    idx = np.argsort(t)
+    idx = np.argsort(t, kind="stable")  # repeated time stamps keep the file's order
     return t[idx], y[idx], None
 
 
@@ -277,7 +277,7 @@ def _parse_semicolon_multichannel(lines: list[str], channel_index: int = 0):
         t_numeric.append(float(parsed))
     if numeric_ok and len(t_numeric) == len(y):
         t = np.asarray(t_numeric, dtype=float)
-        idx = np.argsort(t)
+        idx = np.argsort(t, kind="stable")  # repeated time stamps keep the file's order
         return t[idx], y[idx], None
 
     t_datetime = _parse_datetime_axis(time_tokens)
@@ -357,7 +357,7 @@ def _parse_semicolon_multichannel_all(lines: list[str]):
         t_numeric.append(float(parsed))
     if numeric_ok and len(t_numeric) == y.shape[0]:
         t = np.asarray(t_numeric, dtype=float)
-        idx = np.argsort(t)
+        idx = np.argsort(t, kind="stable")  # repeated time stamps keep the file's order
         return t[idx], y[idx, :], channel_names, None
 
     t_datetime = _parse_datetime_axis(time_tokens)
@@ -402,7 +402,7 @@ def parse_time_signal_content(content: str, channel_index: int = 0):
 
         t = data[:, time_col]
         y = data[:, signal_col]
-        idx = np.argsort(t)
+        idx = np.argsort(t, kind="stable")  # repeated time stamps keep the file's order
         return t[idx], y[idx], None
     except Exception as exc:
         return None, None, str(exc)
@@ -438,7 +438,7 @@ def parse_multichannel_content(content: str):
 
     t = data[:, time_col]
     y = data[:, signal_cols]
-    idx = np.argsort(t)
+    idx = np.argsort(t, kind="stable")  # repeated time stamps keep the file's order
     t = t[idx]
     y = y[idx, :]
 

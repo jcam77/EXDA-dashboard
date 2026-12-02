@@ -58,9 +58,26 @@ y = data(:, 2);
 y = y(idx);
 [t, uniqIdx] = unique(t);
 y = y(uniqIdx);
-if max(abs(y)) > 1000
-    y = (y - 101325.0) ./ 1000.0;
+% Unit stated, not guessed from the magnitude (as EXDA does): the fixture is
+% gauge pressure in kPa. Set inputUnit before running for another fixture.
+if ~exist("inputUnit", "var")
+    inputUnit = "kPa";
 end
+switch lower(strtrim(char(inputUnit)))
+    case "kpa"
+        unitFactor = 1.0;
+    case "pa"
+        unitFactor = 1e-3;
+    case {"hpa", "mbar"}
+        unitFactor = 0.1;
+    case "bar"
+        unitFactor = 100.0;
+    case "mpa"
+        unitFactor = 1000.0;
+    otherwise
+        error("Unsupported inputUnit '%s' (use kPa, Pa, hPa, mbar, bar or MPa).", char(inputUnit));
+end
+y = y .* unitFactor;
 
 if numel(t) < 2
     tUni = t;

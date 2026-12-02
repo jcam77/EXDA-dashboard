@@ -8,8 +8,8 @@ running EXDA.
 
 | Command | Runs | Count |
 | --- | --- | ---: |
-| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 249 + 119 + 19 |
-| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 249 (4 skipped) |
+| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 253 + 119 + 19 |
+| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 253 (4 skipped) |
 | `npm run test:backend` | Only the calculation reference tests (quick check) | 8 |
 | `npm run test:frontend` | Frontend unit tests (vitest) | 119 |
 | `npm run test:e2e` | End-to-end tests (Playwright) | 19 |
@@ -37,6 +37,7 @@ Output goes to `test-report-results/`.
 | File | Tests | What it checks |
 | --- | ---: | --- |
 | `test_calculations_reference.py` | 8 | Pressure metrics (pMax, tMax, impulse) at several cutoffs, the 20 Hz Butterworth filter removes added 35/70/120 Hz noise from a measured trace, API results equal module results, plot interpolation is display only, EWT result shape, waveform parsing |
+| `test_octave_reference.py` | 3 | EXDA's pMax, tMax and impulse equal the stored Octave reference (raw to 5 decimals, filtered within 0.1 %); repeated time stamps keep the file order |
 | `test_pressure_processing.py` | 13 | Pressure analysis at full resolution, explicit units (file header wins), absolute/gauge with the run's P0, baseline, recorded processing |
 | `test_signal_reduction.py` | 18 | Plot reduction keeps every peak and clipping (min/max envelope), true sample count and rate; TPC5 files without timing or scaling attributes are refused; where each channel unit comes from |
 | `test_ewt_full_resolution.py` | 7 | EWT reads the file at full resolution, filtered decimation (no folded frequencies), unit from the file, time window; a failing second EWT pass gives a warning, not a crash |
@@ -62,7 +63,7 @@ Output goes to `test-report-results/`.
 | `test_report_filenames.py` | 6 | Exports get a timestamped name and never overwrite an earlier one |
 | `test_run_metadata.py` | 4 | Informational project path; actual ignition time |
 | `test_health.py` | 2 | `/exda_health` identifies EXDA for the launchers |
-| `test_ai_models.py` | 5 | AiRA lists only installed models, local ones first and cloud ones marked; an Ollama cloud quota error gives a clear message (Ollama mocked) |
+| `test_ai_models.py` | 6 | AiRA lists only installed models, local ones first and cloud ones marked; an Ollama cloud quota error or a retired model gives a clear message (Ollama mocked) |
 
 Data and scripts: reference inputs in `backend/tests/reference_data/`, result
 exports in `backend/tests/results/`, Octave and Python comparison scripts in
@@ -114,6 +115,10 @@ check are in [backend/VERIFICATION.md](../backend/VERIFICATION.md).
 | `python3 backend/tests/scripts/comparison/python/verify_pressure_metrics_python.py` | `backend/tests/results/pressure_metrics_python.csv` |
 | `npm run test:ewt:octave` | EWT reference for the Verification page |
 
-These compare EXDA with independent implementations; they are not part of
-`test:all`. See the Developer Overview, section 8, for what is and is not
-independently verified.
+These regenerate the reference files; they need Octave and are not part of
+`test:all`. The pressure reference is checked automatically on every run by
+`test_octave_reference.py`; rerun `npm run test:octave` only when the
+fixtures or the metric definitions change. The scripts take the unit
+explicitly (the fixtures are kPa). The EWT comparison stays manual until
+finding F6 (Python and Octave EWT disagree) is resolved. See the Developer
+Overview, section 8, for what is and is not independently verified.
