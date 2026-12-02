@@ -5,8 +5,8 @@ verified today, and what to improve before the calculations are extended.
 
 - **Audience:** developers working on EXDA (not end users; see
   [EXDA-UserGuide.md](../EXDA-User-Guide/EXDA-UserGuide.md) for those).
-- **State described:** release 6.1.0 on `CLAUDE-Updates`
-  (1 December 2026). `versioning.sh` writes this version line at each
+- **State described:** release 7.0.0 on `CLAUDE-Updates`
+  (2 December 2026). `versioning.sh` writes this version line at each
   release; the text is updated with each change. Releases 4.0.13–5.0.5
   changed the install layout, the shortcuts, the projects folder, the
   capabilities cloud, the picker start folder, Windows path handling and
