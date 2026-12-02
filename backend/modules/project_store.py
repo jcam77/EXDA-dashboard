@@ -13,6 +13,10 @@ Every project JSON save goes through ``save_json_tracked`` / ``save_text_tracked
   fields with old -> new values.
 - A save whose content is identical (ignoring bookkeeping fields such as
   updatedAt) writes nothing new to History.
+- A .json file that exists but cannot be read as JSON (damaged, half synced
+  from a shared or cloud folder) is never replaced: the save raises
+  UnreadableFileError. Otherwise a page that could not load it would save
+  an empty or partial version over it.
 
 Concurrent edits (outdated copies):
 - ``file_version`` is a hash of a file's content (bookkeeping fields such as
@@ -128,6 +132,23 @@ class ProjectLockedError(StoreConflict):
 
     def to_payload(self):
         return {**super().to_payload(), "locked": True, "holder": public_lock(self.holder)}
+
+
+class UnreadableFileError(StoreConflict):
+    """The file to replace is not readable JSON, so it is left as it is."""
+
+    http_status = 409
+
+    def __init__(self, project_root, path, reason):
+        self.path, self.reason = path, reason
+        rel = os.path.relpath(os.path.abspath(path), os.path.abspath(project_root)).replace(os.sep, "/")
+        super().__init__(
+            f"{rel} cannot be read ({reason}), so EXDA does not overwrite it. Your changes were not saved. "
+            "Restore the file (an earlier version is in the project's History folder) or move it away, then reload."
+        )
+
+    def to_payload(self):
+        return {"success": False, "error": str(self), "unreadableFile": True}
 
 
 def _now():
@@ -513,8 +534,11 @@ def _save_text_tracked_unlocked(project_root, path, text, action, context):
     if previous_bytes is not None:
         try:
             previous_json = json.loads(previous_bytes.decode("utf-8-sig"))
-        except Exception:
+        except Exception as exc:
             previous_readable = False
+            if path.lower().endswith(".json"):
+                reason = "the file is empty" if not previous_bytes.strip() else f"not valid JSON: {exc}"
+                raise UnreadableFileError(project_root, path, reason) from exc
     try:
         new_json = json.loads(text)
     except Exception:

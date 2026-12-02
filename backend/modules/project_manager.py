@@ -302,11 +302,16 @@ def get_project_plan_summary(base_path):
     }
 
 def archive_project(project_path):
-    """Move a project into a local .trash archive directory."""
-    if not project_path or not os.path.exists(project_path):
-        return False, "Project path not found"
-    if not os.path.isdir(project_path):
-        return False, "Project path is not a directory"
+    """Move a project into a local .trash archive directory.
+
+    Only an EXDA project folder is moved (never a group folder or any other
+    folder), and not while another window or computer has it open for
+    editing (raises project_store.ProjectLockedError).
+    """
+    project_path, err = resolve_project_path(project_path, require_project_folder=True)
+    if err:
+        return False, "Only an EXDA project folder can be deleted" if err == "Not a project folder" else err
+    project_store.assert_can_write(project_path)
 
     parent_dir = os.path.dirname(project_path)
     trash_dir = os.path.join(parent_dir, ".trash")

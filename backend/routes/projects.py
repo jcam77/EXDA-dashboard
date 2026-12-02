@@ -6,7 +6,7 @@ import string
 import sys
 import threading
 
-from modules import project_description, project_manager
+from modules import project_description, project_manager, project_store
 
 projects_bp = Blueprint("projects", __name__)
 
@@ -202,7 +202,10 @@ def delete_project():
     if not project_path:
         return jsonify({"success": False, "error": "Project path is required"}), 400
 
-    success, result = project_manager.archive_project(project_path)
+    try:
+        success, result = project_manager.archive_project(project_path)
+    except project_store.StoreConflict as exc:
+        return jsonify(exc.to_payload()), exc.http_status
     if success:
         return jsonify({"success": True, "archivedPath": result})
     return jsonify({"success": False, "error": result}), 500

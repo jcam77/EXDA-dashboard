@@ -281,6 +281,10 @@ const WorkspacePage = () => {
   const [planMeta, setPlanMeta] = useState({ objective: "", description: "" });
   
   const [saveFormat, setSaveFormat] = useState('json');
+  // Files that could not be read when the project was opened (damaged or half
+  // synced). They are never saved over: the app would replace them with an
+  // empty plan or empty ticks. Cleared when the project is opened again.
+  const [unreadableAtOpen, setUnreadableAtOpen] = useState({ plan: '', checklist: '' });
   const [simulationData, setSimulationData] = useState([]);
   const [experimentalData, setExperimentalData] = useState([]);
   const experimentalFlameData = null;
@@ -549,6 +553,39 @@ const WorkspacePage = () => {
                   }
                   if (state.checklist_state && typeof state.checklist_state === 'object') {
                       setChecklistState(state.checklist_state);
+                  }
+                  const planProblems = Array.isArray(state.planProblems) ? state.planProblems : [];
+                  const checklistProblem = state.checklistProblem || null;
+                  if (planProblems.length || checklistProblem) {
+                      const describe = (items) => items.map((item) => `${item.file} (${item.error})`).join('; ');
+                      setUnreadableAtOpen({
+                          plan: planProblems.length ? describe(planProblems) : '',
+                          checklist: checklistProblem ? describe([checklistProblem]) : '',
+                      });
+                      setModal({
+                          show: true,
+                          type: 'error',
+                          title: 'Some project files cannot be read',
+                          content: (
+                              <div className="space-y-2 text-sm">
+                                  <p>These files are damaged or incomplete (for example half copied from a shared or cloud folder):</p>
+                                  <ul className="list-disc space-y-1 pl-5 text-xs">
+                                      {[...planProblems, ...(checklistProblem ? [checklistProblem] : [])].map((item) => (
+                                          <li key={item.file}><span className="font-semibold">{item.file}</span>: {item.error}</li>
+                                      ))}
+                                  </ul>
+                                  <p>
+                                      {planProblems.length ? 'The Plan and its runs are not saved' : 'The checklist ticks are not saved'}
+                                      {planProblems.length && checklistProblem ? ', nor the checklist ticks,' : ''} until the file is fixed,
+                                      so EXDA never replaces it with an empty version. The other tabs save as usual.
+                                  </p>
+                                  <p>
+                                      Restore the file from the project&apos;s <span className="font-semibold">History</span> folder
+                                      (or a backup), or move it away, then open the project again.
+                                  </p>
+                              </div>
+                          ),
+                      });
                   }
               }
           } catch (e) {
@@ -958,6 +995,11 @@ const WorkspacePage = () => {
           if (!silent) notify('error', 'Save Failed', 'No project selected');
           return { success: false, error: 'No project selected' };
       }
+      if (unreadableAtOpen.plan) {
+          const error = `The plan was not saved: ${unreadableAtOpen.plan} could not be read when the project was opened. Restore it, then open the project again.`;
+          if (!silent) notify('error', 'Plan Not Saved', error);
+          return { success: false, error, unreadable: true };
+      }
       let content = JSON.stringify({ planName, experiments, meta: planMeta }, null, 2);
       const filename = `${planName}.${saveFormat}`;
       try {
@@ -989,7 +1031,7 @@ const WorkspacePage = () => {
           if (!silent) notify('error', 'Network Error', 'Save failed');
           return { success: false, error: 'Network error' };
       }
-  }, [apiBaseUrl, experiments, notify, planMeta, planName, projectPath, reportStoreConflict, saveFormat]);
+  }, [apiBaseUrl, experiments, notify, planMeta, planName, projectPath, reportStoreConflict, saveFormat, unreadableAtOpen.plan]);
 
   const normalizeSensorsStateForSave = useCallback((payload) => {
       if (!payload || typeof payload !== 'object') {
@@ -1041,8 +1083,13 @@ const WorkspacePage = () => {
           return { success: false, error: message, readOnly: true };
       }
 
+      // A file that could not be read at open is skipped (never saved over);
+      // the other modules are still saved.
+      const skipped = [];
       const planResult = await savePlan({ silent: true });
-      if (!planResult?.success) {
+      if (planResult?.unreadable) {
+          skipped.push(planResult.error);
+      } else if (!planResult?.success) {
           if (!silent) notify('error', 'Save Failed', planResult?.error || 'Could not save plan');
           return { success: false, error: planResult?.error || 'Could not save plan' };
       }
@@ -1077,7 +1124,7 @@ const WorkspacePage = () => {
           }
           daqPath = savePayload.path || '';
       } catch (error) {
-          if (!silent) notify('error', 'Partial Save', `Plan saved, but DAQ Systems could not be saved.${error?.message ? ` ${error.message}` : ''}`);
+          if (!silent) notify('error', 'Partial Save', `DAQ Systems could not be saved; the modules after it were not saved either.${error?.message ? ` ${error.message}` : ''}`);
           return { success: false, error: error?.message || 'Could not save DAQ systems' };
       }
 
@@ -1115,11 +1162,13 @@ const WorkspacePage = () => {
           }
           gasPath = savePayload.path || '';
       } catch (error) {
-          if (!silent) notify('error', 'Partial Save', `Plan and DAQ saved, but Gas Mixing could not be saved.${error?.message ? ` ${error.message}` : ''}`);
+          if (!silent) notify('error', 'Partial Save', `Gas Mixing could not be saved; the modules after it were not saved either.${error?.message ? ` ${error.message}` : ''}`);
           return { success: false, error: error?.message || 'Could not save Gas Mixing' };
       }
 
-      try {
+      if (unreadableAtOpen.checklist) {
+          skipped.push(`The checklist ticks were not saved: ${unreadableAtOpen.checklist} could not be read when the project was opened.`);
+      } else try {
           const saveChecklistRes = await fetch(`${apiBaseUrl}/save_checklist_state`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -1139,7 +1188,7 @@ const WorkspacePage = () => {
           }
           checklistPath = saveChecklistPayload.path || '';
       } catch (error) {
-          if (!silent) notify('error', 'Partial Save', `Plan, DAQ, and Gas saved, but Checklist could not be saved.${error?.message ? ` ${error.message}` : ''}`);
+          if (!silent) notify('error', 'Partial Save', `The checklist ticks could not be saved; the modules after them were not saved either.${error?.message ? ` ${error.message}` : ''}`);
           return { success: false, error: error?.message || 'Could not save checklist state' };
       }
 
@@ -1154,20 +1203,17 @@ const WorkspacePage = () => {
               localSensorsState = { selectedGroup: '', mappingsByGroup: {}, groupNotes: {} };
           }
 
-          let serverSensorsState = { selectedGroup: '', mappingsByGroup: {}, groupNotes: {} };
+          // Read the saved mapping first. If it cannot be read, nothing is saved:
+          // an empty mapping (or an old copy) without a version check would
+          // replace the recorded one.
           const pageSensorsVersion = baseVersionFor(projectPath, FILE_KINDS.sensors);
-          let serverSensorsVersion;
-          try {
-              const getSensorsRes = await fetch(`${apiBaseUrl}/get_sensors_mapping?projectPath=${encodeURIComponent(projectPath)}`);
-              const getSensorsPayload = await getSensorsRes.json();
-              if (!getSensorsRes.ok || !getSensorsPayload?.success) {
-                  throw new Error(getSensorsPayload?.error || 'Could not load sensors mapping');
-              }
-              serverSensorsState = normalizeSensorsStateForSave(getSensorsPayload);
-              serverSensorsVersion = getSensorsPayload.version;
-          } catch {
-              serverSensorsState = { selectedGroup: '', mappingsByGroup: {}, groupNotes: {} };
+          const getSensorsRes = await fetch(`${apiBaseUrl}/get_sensors_mapping?projectPath=${encodeURIComponent(projectPath)}`);
+          const getSensorsPayload = await getSensorsRes.json();
+          if (!getSensorsRes.ok || !getSensorsPayload?.success) {
+              throw new Error(`The saved sensors mapping could not be read, so it was not saved. ${getSensorsPayload?.error || ''}`.trim());
           }
+          const serverSensorsState = normalizeSensorsStateForSave(getSensorsPayload);
+          const serverSensorsVersion = getSensorsPayload.version;
 
           const localHasState = hasSensorsStateForSave(localSensorsState);
           const serverHasState = hasSensorsStateForSave(serverSensorsState);
@@ -1203,7 +1249,7 @@ const WorkspacePage = () => {
           }
           sensorsPath = payload.path || '';
       } catch (error) {
-          if (!silent) notify('error', 'Partial Save', `Plan saved, but Sensors Mapping could not be saved.${error?.message ? ` ${error.message}` : ''}`);
+          if (!silent) notify('error', 'Partial Save', `Sensors Mapping could not be saved; the modules after it were not saved either.${error?.message ? ` ${error.message}` : ''}`);
           return { success: false, error: error?.message || 'Could not save sensors mapping' };
       }
 
@@ -1218,20 +1264,17 @@ const WorkspacePage = () => {
               localCamerasState = { selectedGroup: '', mappingsByGroup: {}, groupNotes: {} };
           }
 
-          let serverCamerasState = { selectedGroup: '', mappingsByGroup: {}, groupNotes: {} };
+          // Read the saved mapping first. If it cannot be read, nothing is saved:
+          // an empty mapping (or an old copy) without a version check would
+          // replace the recorded one.
           const pageCamerasVersion = baseVersionFor(projectPath, FILE_KINDS.cameras);
-          let serverCamerasVersion;
-          try {
-              const getCamerasRes = await fetch(`${apiBaseUrl}/get_cameras_mapping?projectPath=${encodeURIComponent(projectPath)}`);
-              const getCamerasPayload = await getCamerasRes.json();
-              if (!getCamerasRes.ok || !getCamerasPayload?.success) {
-                  throw new Error(getCamerasPayload?.error || 'Could not load cameras mapping');
-              }
-              serverCamerasState = normalizeSensorsStateForSave(getCamerasPayload);
-              serverCamerasVersion = getCamerasPayload.version;
-          } catch {
-              serverCamerasState = { selectedGroup: '', mappingsByGroup: {}, groupNotes: {} };
+          const getCamerasRes = await fetch(`${apiBaseUrl}/get_cameras_mapping?projectPath=${encodeURIComponent(projectPath)}`);
+          const getCamerasPayload = await getCamerasRes.json();
+          if (!getCamerasRes.ok || !getCamerasPayload?.success) {
+              throw new Error(`The saved cameras mapping could not be read, so it was not saved. ${getCamerasPayload?.error || ''}`.trim());
           }
+          const serverCamerasState = normalizeSensorsStateForSave(getCamerasPayload);
+          const serverCamerasVersion = getCamerasPayload.version;
 
           const localHasState = hasSensorsStateForSave(localCamerasState);
           const serverHasState = hasSensorsStateForSave(serverCamerasState);
@@ -1267,7 +1310,7 @@ const WorkspacePage = () => {
           }
           camerasPath = payload.path || '';
       } catch (error) {
-          if (!silent) notify('error', 'Partial Save', `Plan saved, but Cameras Mapping could not be saved.${error?.message ? ` ${error.message}` : ''}`);
+          if (!silent) notify('error', 'Partial Save', `Cameras Mapping could not be saved; Project Description was not saved either.${error?.message ? ` ${error.message}` : ''}`);
           return { success: false, error: error?.message || 'Could not save cameras mapping' };
       }
 
@@ -1310,9 +1353,20 @@ const WorkspacePage = () => {
           </div>
       );
       shownConflictsRef.current.clear();
+      if (skipped.length) {
+          if (!silent) {
+              notify('error', 'Partly Saved', (
+                  <div className="space-y-2">
+                      {skipped.map((text) => <p key={text} className="text-xs text-warning">{text}</p>)}
+                      {details}
+                  </div>
+              ));
+          }
+          return { success: false, error: skipped.join(' '), savedItems };
+      }
       if (!silent) notify('success', 'Project Saved', details);
       return { success: true, savedItems };
-  }, [activeTab, apiBaseUrl, checklistState, hasSensorsStateForSave, isReadOnly, normalizeSensorsStateForSave, notify, projectLock.holder, projectPath, reportStoreConflict, savePlan]);
+  }, [activeTab, apiBaseUrl, checklistState, hasSensorsStateForSave, isReadOnly, normalizeSensorsStateForSave, notify, projectLock.holder, projectPath, reportStoreConflict, savePlan, unreadableAtOpen.checklist]);
 
   const handleCloseProject = async () => {
       const confirmClose = await confirmWithModal({

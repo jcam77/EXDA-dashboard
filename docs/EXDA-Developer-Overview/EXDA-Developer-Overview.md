@@ -59,6 +59,7 @@ verified today, and what to improve before the calculations are extended.
 | Reference diagrams per project (after 6.0.7) | The measurement-chain, mixture-sampling and sensor-mounting PDFs were files of the app (`frontend/public/`) and every project's DAQ/Sensors tabs and exports showed them, with "Source: frontend/public/…". They are removed from the app; each project has `Diagrams/DAQ/`, `Diagrams/Sensors/`, `Diagrams/Cameras/`, `Diagrams/Gas-Mixing/` (standard folders), a panel per tab (list, preview, open folder, add file), and exports use only the project's files (every PDF page, images too) or say "None in this project". No fallback to app files | [diagrams.py](../../backend/modules/diagrams.py), [ReferenceDiagrams.jsx](../../frontend/src/components/ReferenceDiagrams.jsx), `_project_diagrams` / `_append_diagram_pages` in [state.py](../../backend/routes/state.py) |
 | No project-specific content in the app (after 6.0.7) | New projects get a general safety checklist (`NEW_PROJECT_TEMPLATE`, no hall, valve or procedure names; `BUILTIN_V1` unchanged for old projects without a checklist file). "Copy checklist from another project" in the checklist editor (new ids, nothing saved before Save; read-only `/other_projects` in its own blueprint, reusable for other copy features). New sensors and cameras no longer start with "Kistler" or a fixed chamber origin: the origin list comes from the project's records, and a new record takes the origin its mapping shares. Old "VH2D-Project" demo lookups made generic; VH2D example texts made neutral | [checklist_definition.py](../../backend/modules/checklist_definition.py), [project_sources.py](../../backend/routes/project_sources.py), [CopyFromProject.jsx](../../frontend/src/components/CopyFromProject.jsx), [coordinateOrigins.js](../../frontend/src/utils/coordinateOrigins.js) |
 | Safety Checks and Equipment & Setup (after 6.0.7) | Checklist tab: "Checks" renamed "Safety Checks"; Safety Checks, Safety Procedures and Equipment & Setup cards fold to one status line (remembered per project in localStorage via `useStoredOpen`). New Equipment & Setup list in `Reports/equipment.json` (`exda-equipment/1`; own blueprint `/get_equipment`, `/save_equipment`, tracked saves): groups of items with quantity and note, one tick ("ready") or, in travel mode, packed / on site / returned (group counts, bars and folding follow the list's current step, `currentStep` / `groupProgress`); never reset with the safety checks, not part of READY (shown as its own line, `bg-info` bars, in the Checklist Progress card). No file until the user starts one (7 standard groups) or copies one from another project (new ids, no ticks). Ticks show at once and are saved in order (quick clicks queued). In the Metadata Report (CSV section, PDF page) | [equipment.py](../../backend/modules/equipment.py), [routes/equipment.py](../../backend/routes/equipment.py), [EquipmentCard.jsx](../../frontend/src/components/EquipmentCard.jsx), [equipment.js](../../frontend/src/utils/equipment.js) |
+| Data-integrity review (after 6.1.0) | Review of every path that writes project data (2 December 2026); results in section 7 (S10–S15). Fixed: (1) **unreadable JSON is never replaced**: `save_text_tracked` raises `UnreadableFileError` (409, `unreadableFile: true`) when a `.json` file exists but is empty or not valid JSON, instead of overwriting it with a History copy; (2) **damaged plan or checklist ticks are reported at open**: `/get_project_state` returns `planProblems` and `checklistProblem` (before, an unreadable plan was skipped silently, the page opened an empty plan and autosave wrote it); the workspace shows "Some project files cannot be read", does not save that file until the project is opened again, and Save Now saves the other modules and reports "Partly Saved"; (3) **Save Now reads before it writes**: if `/get_sensors_mapping` or `/get_cameras_mapping` fails, that mapping is not saved (before, an empty mapping was saved without `baseVersion`); (4) **delete (archive) only moves a project folder** (not a group or any other folder) and not while another window holds the project lock (423) | [project_store.py](../../backend/modules/project_store.py), `get_project_state` in [state.py](../../backend/routes/state.py), `archive_project` in [project_manager.py](../../backend/modules/project_manager.py), `syncProject` / `savePlan` / `saveProject` in [WorkspacePage.jsx](../../frontend/src/features/workspace/WorkspacePage.jsx), tests in [test_project_store.py](../../backend/tests/test_project_store.py) |
 | Release script (6.0.2–6.0.5) | `--push-only` commits allowed changes and pushes the development branch without a release; releases and push-only ask for the commit message; each release writes its version into the user guide, the design guide and this overview (`VERSION_DOCS`) and, after 6.0.5, rebuilds the Word user guide (python-docx, test-built before `main` is touched) | [versioning.sh](../../versioning.sh), [VERSIONING.md](../../VERSIONING.md) |
 
 ---
@@ -215,7 +216,7 @@ Sizes are lines of code (tracked files, November 2026).
 
 | File | Lines | Role |
 | --- | ---: | --- |
-| [routes/state.py](../../backend/routes/state.py) | 5 813 | 40 routes: project state, plan/mapping/gas/checklist saves, exports (PDF/CSV), raw-file reading, channel peaks, procedures, lock, run renames |
+| [routes/state.py](../../backend/routes/state.py) | 6 017 | 40 routes: project state, plan/mapping/gas/checklist saves, exports (PDF/CSV), raw-file reading, channel peaks, procedures, lock, run renames |
 | [routes/ai.py](../../backend/routes/ai.py) | 2 040 | AiRA assistant (Ollama), repository context |
 | [routes/calculation_api_routes.py](../../backend/routes/calculation_api_routes.py) | 607 | `/analyze`, `/analyze_pressure`, `/analyze_vent`, `/analyze_ewt`, `/preview_multichannel`, `/aggregate_plot`, `/calculate_gas_mix`, `/calculation_verification` |
 | [routes/projects.py](../../backend/routes/projects.py) | 453 | Create, open, rename, copy, delete, list projects (with capability terms); default projects folder created next to the app; projects overview and plan summary; folder listing for the picker; default projects folder |
@@ -248,7 +249,7 @@ Sizes are lines of code (tracked files, November 2026).
 
 | File | Lines | Role |
 | --- | ---: | --- |
-| [features/workspace/WorkspacePage.jsx](../../frontend/src/features/workspace/WorkspacePage.jsx) | 2 176 | App shell: tabs, tab headers, routing, project open/save, versions, lock, read-only banner |
+| [features/workspace/WorkspacePage.jsx](../../frontend/src/features/workspace/WorkspacePage.jsx) | 2 246 | App shell: tabs, tab headers, routing, project open/save, versions, lock, read-only banner |
 | [pages/Plan.jsx](../../frontend/src/pages/Plan.jsx) | 2 466 | Campaign plan: overview, schedule, run groups (New Run Group, Add Run), run cards, renames, actual ignition time |
 | [pages/RawDataScreeningCorePage.jsx](../../frontend/src/pages/RawDataScreeningCorePage.jsx) | 1 446 | Pressure and H₂ screening plots; unit and ppm conversions for display; peak range and channel choice (kept in localStorage) |
 | [pages/GasMixing.jsx](../../frontend/src/pages/GasMixing.jsx) | 1 366 | Gas mixing form, calculate/save, calibration, record checks |
@@ -367,6 +368,30 @@ content `version`; saves send it back as `baseVersion` and get **409** if the
 file changed meanwhile. One window per project holds `.exda.lock`; other
 windows get **423** on writes. The window id travels in the `X-EXDA-Client`
 header (set by a fetch wrapper in [clientId.js](../../frontend/src/utils/clientId.js)).
+
+Rules that protect recorded data (see the review in section 7, S10–S15):
+
+- **A file that cannot be read is never replaced.** A `.json` file that is
+  empty or not valid JSON (damaged, half copied from a shared or cloud
+  folder) makes every tracked save raise `UnreadableFileError` (409 with
+  `unreadableFile: true`). The user restores it from `History/` or moves it
+  away. Gas Mixing had this rule already in its own route.
+- **No silent empty load.** `/get_project_state` reports unreadable plan
+  files (`planProblems`) and checklist ticks (`checklistProblem`). The
+  workspace shows them when the project opens and keeps that file out of
+  every save (`unreadableAtOpen`) until the project is opened again; the
+  other modules still save and Save Now says "Partly Saved".
+- **Read before write in Save Now.** `saveProject` re-saves DAQ, Gas Mixing,
+  Sensors and Cameras Mapping from what the server returns. If that read
+  fails, the module is not saved (never an empty state, never a save
+  without `baseVersion`).
+- **`baseVersion` is only omitted when this window never loaded the file**
+  (`baseVersionFor` returns undefined). Such a save is not checked for
+  changes made elsewhere; avoid adding new save paths that can run before
+  their load has succeeded (see S12).
+- **Delete is archive.** `/delete_project` moves an EXDA project folder (only
+  a project folder) to `.trash/` next to it, and refuses (423) while another
+  window or computer holds the project lock.
 
 ---
 
@@ -702,8 +727,8 @@ table.
 
 | # | Finding | Suggestion |
 | --- | --- | --- |
-| S1 | `routes/state.py` has 5 813 lines and 40 routes (file I/O, exports, lock, renames, analysis, channel peaks). The Project Description already got its own blueprint, which is the pattern to follow. | Split into blueprints: `files`, `records` (plan/mappings/gas), `exports`, `lock`, `runs`. Move PDF/CSV export code to a module. |
-| S2 | `WorkspacePage.jsx` (2 176) and `Plan.jsx` (2 466) hold most frontend state and logic. | Extract hooks (`useProjectLock`, `useProjectSave`, `usePlanEditor`) and keep pages presentational. |
+| S1 | `routes/state.py` has 6 017 lines and 40 routes (file I/O, exports, lock, renames, analysis, channel peaks). The Project Description already got its own blueprint, which is the pattern to follow. | Split into blueprints: `files`, `records` (plan/mappings/gas), `exports`, `lock`, `runs`. Move PDF/CSV export code to a module. |
+| S2 | `WorkspacePage.jsx` (2 246) and `Plan.jsx` (2 466) hold most frontend state and logic. | Extract hooks (`useProjectLock`, `useProjectSave`, `usePlanEditor`) and keep pages presentational. |
 | S3 | Four pressure-unit tables: [pressure_analysis.py:36](../../backend/modules/pressure_analysis.py#L36) (has psi), [data_parser.py:481](../../backend/modules/data_parser.py#L481) (no psi), [units.js:38](../../frontend/src/utils/units.js#L38) (no psi), [gasMixing.js:38](../../frontend/src/utils/gasMixing.js#L38) (Pa-based). | One backend table (`units.py`) exported as JSON to the frontend; test both sides against the same cases. |
 | S4 | Duplicate helpers: `resample_uniform` in pressure_analysis and ewt_analysis; three `parse_data_content` wrappers; `flame_analysis` has its own parser. | One `signal_utils.py` (resample, decimate, uniformity check) and one parser entry point. |
 | S5 | Two read paths: full-resolution `daq_reader` (pressure analysis, screening peak table) and reduced preview text (screening plots, EWT, vent, flame). | Make every calculation use `daq_reader`; keep preview text for display only. |
@@ -711,6 +736,36 @@ table.
 | S7 | No continuous integration: tests run only when someone runs them. | GitHub Actions: backend unittest + vitest + eslint on every push (free for public repos). |
 | S9 | **Fixed (after 4.0.12).** The default projects folder used to fall back to `<app>/Projects` inside the app folder, so replacing the app folder could delete projects. | `EXDA-Projects` is now created next to the app; older `<app>/Projects` with content is kept and flagged (`insideAppFolder`), with a warning on the Projects page; tests in `test_projects_root.py`. |
 | S8 | Analysis endpoints catch `Exception` and return `{"error": str(e)}` with 500. | Map known errors (PressureAnalysisError, ValueError) to 400 and log the rest with a traceback. |
+
+### Data-integrity review (2 December 2026)
+
+Every path that writes project data was read: the save layer
+(`project_store`), every save route, the workspace autosave and Save Now, the
+tab pages' load and save, run renames, and project rename, copy and delete.
+
+**Found safe.** Raw data is never written (Import only links files; run
+folder renames are dry-run first, all-or-nothing, rolled back on failure and
+logged). Tracked saves are atomic, copy the previous version to `History/`
+and log the change. Saves send `baseVersion` (409 on outdated copies) and
+respect the project lock (423). Gas Mixing keeps record history and
+`archivedRecords` from the file on disk, never from the client, and refuses
+to overwrite a file it cannot read. Checklist run snapshots are append-only.
+A project renamed or deleted while another window has it open is not
+recreated or split: that window's saves fail with "Project path not found".
+`rename_run_metadata_references` writes nothing when a file cannot be read.
+
+| # | Finding | Status / suggestion |
+| --- | --- | --- |
+| S10 | Save Now (also run by every plan autosave) re-saved Sensors and Cameras Mapping; if reading them failed, it saved an **empty mapping without `baseVersion`** and reported success. | **Fixed:** the read must succeed, else that mapping is not saved and the error is shown. |
+| S11 | An unreadable plan file was skipped by `/get_project_state` without a message; the workspace opened an **empty plan** and autosave wrote it (no `baseVersion`, since the plan was never loaded). Same for `checklist_state.json`. Tracked saves overwrote unreadable files (History copy only). | **Fixed:** `UnreadableFileError` in `project_store`; `planProblems` / `checklistProblem` at open; the file is kept out of saves. Tests: `test_unreadable_json_file_is_never_replaced`, `test_damaged_plan_is_reported_at_open_and_never_saved_over`, `test_damaged_checklist_ticks_are_reported_and_kept`. |
+| S12 | Pages that fail to load (DAQ Systems, Gas Mixing) can still save afterwards, without `baseVersion`. Gas Mixing then moves the other records to `archivedRecords` (kept); DAQ Systems replaces the list (old file in `History/`). Only after a load error, which the page shows. | Open (low). Disable saving on a page until its load has succeeded. |
+| S13 | `/delete_project` archived any folder it was given, and did not check the project lock. | **Fixed:** project folders only (`require_project_folder`), 423 while another window holds the lock. Rename does not check the lock yet (safe for data, but the other window's unsaved typing is lost). |
+| S14 | The workspace loads the newest plan file (mtime) but saves under the `planName` inside it. A plan file copied under a new name without changing `planName` makes saves go to the other file. Not the case in the current projects (one plan each, names match). | Open (low). Save to the file that was loaded, or warn when name and file differ. |
+| S15 | Autosave and Save Now re-save DAQ and Gas Mixing from a fresh read; a page save at the same moment can get a "changed elsewhere" (409) message. No data is lost. | Open (low). Save Now could skip modules that are not open or not changed. |
+
+Related open items in section 6: F17 (Gas Mixing chamber 0.9 m prefill) and
+F18 (TPC5 1 Hz / factor 1 when attributes are missing) change recorded or
+screened values and are the next correctness fixes.
 
 ---
 
@@ -720,7 +775,7 @@ table.
 
 | Suite | Files | Tests | Notes |
 | --- | --- | ---: | --- |
-| Backend unittest | 24 in [backend/tests/](../../backend/tests) | 219 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
+| Backend unittest | 24 in [backend/tests/](../../backend/tests) | 226 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
 | Frontend vitest | 22 in [frontend/tests/](../../frontend/tests) | 113 | Gas-mixing logic, technical skills list, Windows paths, units (incl. trigger detection), peak formatting, capabilities cloud, picker start folder, run data files, mappings, versions, formatting, path crumbs, Project Description, Project Team |
 | End-to-end | 2 in [tests/e2e/](../../tests/e2e) | 19 | Playwright; start their own app on 5055/5175 with a temporary projects folder (a running EXDA is not used); need Playwright's Chromium (`npx playwright install chromium`) |
 | Guide media | [docs/EXDA-User-Guide/tools/](../EXDA-User-Guide/tools) | – | Not a test, but it clicks through every MVP tab on synthetic data, so a broken flow shows up when the media are regenerated |

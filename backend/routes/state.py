@@ -2976,6 +2976,7 @@ def get_project_state():
         return jsonify({"success": False, "error": err})
 
     plan_data = None
+    plan_problems = []
     plan_dir = os.path.join(project_root, "Plan")
     if os.path.exists(plan_dir):
         plan_candidates = [
@@ -2985,23 +2986,26 @@ def get_project_state():
         ]
 
         # Prefer files that look like actual experiment plans (contain an experiments array).
+        # A plan file that cannot be read is reported (planProblems), never skipped
+        # silently: the app would otherwise open an empty plan and save it.
         valid_plan_files = []
         for candidate_path in plan_candidates:
             try:
-                with open(candidate_path, 'r', encoding='utf-8') as handle:
+                with open(candidate_path, 'r', encoding='utf-8-sig') as handle:
                     payload = json.load(handle)
                 if isinstance(payload, dict) and isinstance(payload.get("experiments"), list):
                     valid_plan_files.append(candidate_path)
-            except Exception:
+            except Exception as exc:
+                plan_problems.append({"file": f"Plan/{os.path.basename(candidate_path)}", "error": str(exc)})
                 continue
 
         if valid_plan_files:
             latest_plan_path = max(valid_plan_files, key=os.path.getmtime)
             try:
-                with open(latest_plan_path, 'r', encoding='utf-8') as handle:
+                with open(latest_plan_path, 'r', encoding='utf-8-sig') as handle:
                     plan_data = json.load(handle)
             except Exception as e:
-                print(f"Error loading plan: {e}")
+                plan_problems.append({"file": f"Plan/{os.path.basename(latest_plan_path)}", "error": str(e)})
 
     data_files = []
     sim_files = []
@@ -3025,15 +3029,17 @@ def get_project_state():
 
     project_status = project_manager.read_project_status(project_root) or project_manager.ensure_project_status(project_root)
     checklist_state = {}
+    checklist_problem = None
     checklist_path = os.path.join(project_root, "Reports", CHECKLIST_STATE_FILENAME)
     if os.path.exists(checklist_path):
         try:
-            with open(checklist_path, "r", encoding="utf-8") as handle:
+            with open(checklist_path, "r", encoding="utf-8-sig") as handle:
                 checklist_payload = json.load(handle)
             if isinstance(checklist_payload, dict) and isinstance(checklist_payload.get("checklistState"), dict):
                 checklist_state = checklist_payload.get("checklistState") or {}
-        except Exception:
+        except Exception as exc:
             checklist_state = {}
+            checklist_problem = {"file": f"Reports/{CHECKLIST_STATE_FILENAME}", "error": str(exc)}
 
     plan_file = os.path.basename(latest_plan_path) if plan_data is not None and 'latest_plan_path' in locals() else ""
     return jsonify({
@@ -3045,6 +3051,8 @@ def get_project_state():
         "lock": project_store.lock_status(project_root, project_store.current_client()),
         "project_status": project_status,
         "checklist_state": checklist_state,
+        "planProblems": plan_problems,
+        "checklistProblem": checklist_problem,
         "data_files": data_files,
         "sim_files": sim_files
     })

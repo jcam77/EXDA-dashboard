@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -76,11 +77,25 @@ class ProjectStoreTests(unittest.TestCase):
         self.assertEqual(json.loads(self.file.read_text()), {"a": 1})
         self.assertEqual([p.name for p in self.file.parent.iterdir()], ["thing.json"])
 
-    def test_unreadable_previous_file_is_kept(self):
-        self.file.write_text('{"truncated": ', encoding="utf-8")
-        project_store.save_json_tracked(str(self.root), str(self.file), {"a": 1})
-        self.assertEqual(self.copies()[0].read_text(encoding="utf-8"), '{"truncated": ')
-        self.assertIn("not readable", self.log()[0]["kind"])
+    def test_unreadable_json_file_is_never_replaced(self):
+        # A damaged or half-synced file is left exactly as it is: a page that
+        # could not load it would otherwise save an empty version over it.
+        for damaged in ('{"truncated": ', "", "   \n"):
+            self.file.write_text(damaged, encoding="utf-8")
+            with self.assertRaises(project_store.UnreadableFileError) as caught:
+                project_store.save_json_tracked(str(self.root), str(self.file), {"a": 1}, expected_version=None)
+            self.assertIn("Reports/thing.json cannot be read", str(caught.exception))
+            self.assertEqual(caught.exception.http_status, 409)
+            self.assertTrue(caught.exception.to_payload()["unreadableFile"])
+            self.assertEqual(self.file.read_text(encoding="utf-8"), damaged)
+        self.assertEqual(self.copies(), [])
+        self.assertEqual(self.log(), [])
+
+    def test_unreadable_check_applies_to_json_files_only(self):
+        notes = self.root / "Reports" / "notes.txt"
+        notes.write_text("not json", encoding="utf-8")
+        project_store.save_text_tracked(str(self.root), str(notes), "new text")
+        self.assertEqual(notes.read_text(encoding="utf-8"), "new text")
 
 
 class EndpointHistoryTests(unittest.TestCase):
@@ -121,6 +136,81 @@ class EndpointHistoryTests(unittest.TestCase):
         self.assertEqual((plan_change["changes"][0]["old"], plan_change["changes"][0]["new"]), ("wall", "roof"))
         leftovers = [n for n in os.listdir(self.root / "Reports") if n.startswith(".tmp_")]
         self.assertEqual(leftovers, [])
+
+    def test_damaged_plan_is_reported_at_open_and_never_saved_over(self):
+        plan = self.root / "Plan" / "Experiment_Plan_v000.json"
+        plan.write_text('{"planName": "P", "experiments": [{"name": "R-01"', encoding="utf-8")
+        state = self.client.get("/get_project_state", query_string={"projectPath": str(self.root)}).get_json()
+        self.assertTrue(state["success"])
+        self.assertIsNone(state["plan"])
+        self.assertEqual([p["file"] for p in state["planProblems"]], ["Plan/Experiment_Plan_v000.json"])
+        self.assertIsNone(state["checklistProblem"])
+
+        empty = {"planName": "Experiment_Plan_v000", "meta": {}, "experiments": []}
+        response = self.client.post("/save_plan", json={
+            "projectPath": str(self.root), "filename": "Experiment_Plan_v000.json", "content": json.dumps(empty),
+        })
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(response.get_json()["unreadableFile"])
+        self.assertTrue(plan.read_text(encoding="utf-8").startswith('{"planName": "P", "experiments": [{"name"'))
+
+    def test_damaged_checklist_ticks_are_reported_and_kept(self):
+        ticks = self.root / "Reports" / "checklist_state.json"
+        ticks.write_text('{"checklistState": {"a": tru', encoding="utf-8")
+        state = self.client.get("/get_project_state", query_string={"projectPath": str(self.root)}).get_json()
+        self.assertEqual(state["checklistProblem"]["file"], "Reports/checklist_state.json")
+        self.assertEqual(state["planProblems"], [])
+        response = self.client.post("/save_checklist_state", json={
+            "projectPath": str(self.root), "checklistState": {}, "baseVersion": state["checklistVersion"],
+        })
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(ticks.read_text(encoding="utf-8"), '{"checklistState": {"a": tru')
+
+    def test_readable_plan_opens_without_problems(self):
+        plan = {"planName": "P", "meta": {}, "experiments": [{"name": "R-01"}]}
+        (self.root / "Plan" / "Experiment_Plan_v000.json").write_text("\ufeff" + json.dumps(plan), encoding="utf-8")
+        state = self.client.get("/get_project_state", query_string={"projectPath": str(self.root)}).get_json()
+        self.assertEqual(state["plan"]["experiments"][0]["name"], "R-01")  # a byte-order mark is fine
+        self.assertEqual(state["planProblems"], [])
+
+
+class ArchiveProjectTests(unittest.TestCase):
+    def setUp(self):
+        self.client = flask_app.test_client()
+        self.parent = Path(tempfile.mkdtemp(prefix="exda_archive_"))
+
+    def tearDown(self):
+        shutil.rmtree(self.parent, ignore_errors=True)
+
+    def archive(self, path):
+        return self.client.post("/delete_project", json={"projectPath": str(path)})
+
+    def test_only_project_folders_are_archived(self):
+        group = self.parent / "Group-Folder"
+        (group / "Some-Project").mkdir(parents=True)
+        response = self.archive(group)
+        self.assertNotEqual(response.status_code, 200)
+        self.assertIn("Only an EXDA project folder", response.get_json()["error"])
+        self.assertTrue(group.is_dir())
+        self.assertFalse((self.parent / ".trash").exists())
+
+    def test_project_is_archived(self):
+        ok, _msg, project = project_manager.create_project_structure(str(self.parent), "Demo-Project")
+        self.assertTrue(ok)
+        response = self.archive(project)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertFalse(Path(project).exists())
+        self.assertEqual(len(list((self.parent / ".trash").iterdir())), 1)
+
+    def test_project_open_for_editing_elsewhere_is_not_archived(self):
+        ok, _msg, project = project_manager.create_project_structure(str(self.parent), "Open-Project")
+        self.assertTrue(ok)
+        lock = {"instanceId": "another-app", "clientId": "w1", "user": "colleague", "host": "other-pc",
+                "pid": 1, "acquiredAt": "2026-12-02T08:00:00+00:00", "heartbeatEpoch": time.time()}
+        (Path(project) / project_store.LOCK_FILENAME).write_text(json.dumps(lock), encoding="utf-8")
+        response = self.archive(project)
+        self.assertEqual(response.status_code, 423)
+        self.assertTrue(Path(project).is_dir())
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ results, not publication-grade results.
 | Topic | Document |
 | --- | --- |
 | Architecture, repository map, request flows, project data on disk | [docs/EXDA-Developer-Overview/EXDA-Developer-Overview.md](docs/EXDA-Developer-Overview/EXDA-Developer-Overview.md) |
-| Open findings: calculations (F1–F19), code structure (S1–S9) | same file, sections 6–7 |
+| Open findings: calculations (F1–F19), code structure and data integrity (S1–S15) | same file, sections 6–7 |
 | Look and feel, theme tokens, chart colours | [docs/EXDA-Design-Guide.md](docs/EXDA-Design-Guide.md) |
 | Install layout, launchers, ports | [RUN_EXDA.md](RUN_EXDA.md), [README.md](README.md) |
 | Releases | [VERSIONING.md](VERSIONING.md), [versioning.sh](versioning.sh) |
