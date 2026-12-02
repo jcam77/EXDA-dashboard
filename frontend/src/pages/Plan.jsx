@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import PathText from '../components/PathText';
 import { 
     Save, Upload, Plus, CheckSquare, Square, PenTool, Trash2, Calendar, 
@@ -6,6 +6,7 @@ import {
     AlertCircle, CheckCircle2, Beaker, Zap, Cpu, TrendingUp, Thermometer, Gauge, ChevronRight, ChevronDown, Wrench, Undo2
 } from 'lucide-react';
 import { filesInRunFolder, linkedRunFiles, missingLinkedFiles, toPosixPath } from '../utils/runFiles';
+import { campaignWindow, filterCounts, RUN_FILTERS, runMatchesFilter, runsOutsideWindow } from '../utils/planView';
 import { ResponsiveContainer, BarChart, Bar, CartesianGrid, XAxis, YAxis, LabelList } from 'recharts';
 import { getBackendBaseUrl } from '../utils/backendUrl';
 import UnifiedModal from '../components/UnifiedModal';
@@ -140,6 +141,12 @@ const PlanPage = ({
     const [groupRenameErrors, setGroupRenameErrors] = useState({});
     const [draggedId, setDraggedId] = useState(null);
     const [draggingScheduleRun, setDraggingScheduleRun] = useState(null);
+    // 9a: the schedule shows the campaign dates (Start..Deadline) unless "Show all dates".
+    const [showAllScheduleDates, setShowAllScheduleDates] = useState(false);
+    // 9b: run filter above the run groups, and fold state while a filter is on
+    // (groups with matching runs open; the normal fold state is kept for "All").
+    const [runFilter, setRunFilter] = useState('all');
+    const [filterFoldedGroups, setFilterFoldedGroups] = useState({});
     const [ignitionEditorMode, setIgnitionEditorMode] = useState('');
     const [ventEditorMode, setVentEditorMode] = useState('');
     const [modalOffset, setModalOffset] = useState({ x: 0, y: 40 });
@@ -433,7 +440,14 @@ const PlanPage = ({
         return `${year}-${month}-${day}`;
     }, []);
 
+    const projectCampaignWindow = useMemo(
+        () => campaignWindow({ startDate: planMeta?.startDate, deadline: planMeta?.deadline }),
+        [planMeta?.startDate, planMeta?.deadline]
+    );
+    const activeCampaignWindow = showAllScheduleDates ? null : projectCampaignWindow;
     const getScheduleBaseDateRaw = useCallback(() => {
+        // With a campaign window the schedule starts at the campaign Start.
+        if (activeCampaignWindow) return activeCampaignWindow.startRaw;
         const candidates = [
             String(planMeta?.startDate || '').trim(),
             ...experiments.map((exp) => String(exp?.meta?.plannedDate || '').trim()),
@@ -446,7 +460,7 @@ const PlanPage = ({
         if (!ordinals.length) return "";
         const minOrdinal = Math.min(...ordinals);
         return ordinalToYmd(minOrdinal) || "";
-    }, [experiments, planMeta?.startDate, ymdToOrdinal, ordinalToYmd]);
+    }, [activeCampaignWindow, experiments, planMeta?.startDate, ymdToOrdinal, ordinalToYmd]);
 
     const getPlannedDay = useCallback((exp, fallbackIndex) => {
         const plannedDateRaw = String(exp?.meta?.plannedDate || '').trim();
@@ -1035,7 +1049,10 @@ const PlanPage = ({
         acc[groupName] = GROUP_MARKER_COLORS[index % GROUP_MARKER_COLORS.length];
         return acc;
     }, {});
-    const scheduleSource = [...experiments]
+    const scheduleOutsideRuns = runsOutsideWindow(experiments, activeCampaignWindow);
+    const scheduleOutsideIds = new Set(scheduleOutsideRuns.map((exp) => exp.id));
+    const scheduleSource = experiments
+        .filter((exp) => !scheduleOutsideIds.has(exp.id))
         .sort((a, b) => compareRunNames(a?.name, b?.name));
     const scheduleRunsByDay = new Map();
     scheduleSource.forEach((exp, index) => {
@@ -1082,7 +1099,11 @@ const PlanPage = ({
         });
         return row;
     });
-    const scheduleMaxDay = scheduleDays.length ? Math.max(...scheduleDays) : 1;
+    // With Start and Deadline, the axis spans the whole campaign.
+    const scheduleWindowDays = activeCampaignWindow && activeCampaignWindow.end !== null
+        ? activeCampaignWindow.end - activeCampaignWindow.start + 1
+        : 0;
+    const scheduleMaxDay = Math.max(1, scheduleWindowDays, ...scheduleDays);
     const scheduleTickStep = scheduleMaxDay > 14 ? Math.ceil(scheduleMaxDay / 7) : 1;
     const scheduleTicks = [];
     for (let dayNumber = 1; dayNumber <= scheduleMaxDay; dayNumber += scheduleTickStep) {
@@ -1574,6 +1595,11 @@ const PlanPage = ({
     );
 
     const runGroupCount = Object.keys(groupedTasks).length;
+    // 9b: [group, all runs, runs shown by the filter]; groups without a match are hidden.
+    const runFilterCounts = filterCounts(experiments);
+    const visibleGroupEntries = Object.entries(groupedTasks)
+        .map(([group, tasks]) => [group, tasks, tasks.filter((task) => runMatchesFilter(task, runFilter))])
+        .filter(([, , shownTasks]) => runFilter === 'all' || shownTasks.length > 0);
     const fieldLabelClass = "flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-muted-foreground";
     const fieldInputClass = "w-full bg-background border border-border rounded px-2 py-1.5 text-xs font-normal outline-none focus:border-primary text-foreground";
     const newGroupRunName = String(input.name || '').trim() || buildRunName(input.group, input.run);
@@ -1636,7 +1662,36 @@ const PlanPage = ({
                 className="bg-card/60 border border-border p-4 rounded-xl shrink-0 flex flex-col"
                 style={{ height: `${scheduleChartHeightPx}px` }}
             >
-                <h3 className="text-[11px] font-bold text-muted-foreground mb-4 flex items-center gap-2 tracking-wide"><Clock size={12}/> Campaign Schedule</h3>
+                <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h3 className="text-[11px] font-bold text-muted-foreground flex items-center gap-2 tracking-wide"><Clock size={12}/> Campaign Schedule</h3>
+                    {projectCampaignWindow && (
+                        <span className="text-[11px] text-muted-foreground" data-testid="schedule-window">
+                            {showAllScheduleDates
+                                ? 'All run dates'
+                                : `Campaign ${projectCampaignWindow.startRaw}${projectCampaignWindow.endRaw ? ` to ${projectCampaignWindow.endRaw}` : ' onwards'}`}
+                            {!showAllScheduleDates && scheduleOutsideRuns.length > 0 && (
+                                <span
+                                    className="text-warning"
+                                    title={scheduleOutsideRuns.map((exp) => `${exp.name}: ${exp.meta?.plannedDate}`).join('\n')}
+                                >
+                                    {' · '}{scheduleOutsideRuns.length} {scheduleOutsideRuns.length === 1 ? 'run' : 'runs'} outside these dates not shown
+                                </span>
+                            )}
+                        </span>
+                    )}
+                    {projectCampaignWindow && (showAllScheduleDates || scheduleOutsideRuns.length > 0) && (
+                        <button
+                            type="button"
+                            onClick={() => setShowAllScheduleDates((value) => !value)}
+                            className="rounded border border-border px-2 py-0.5 text-[11px] font-semibold text-muted-foreground hover:border-ring hover:text-foreground"
+                        >
+                            {showAllScheduleDates ? 'Campaign dates only' : 'Show all dates'}
+                        </button>
+                    )}
+                    {!projectCampaignWindow && (
+                        <span className="text-[11px] text-muted-foreground">Set Start and Deadline in Project Description to show the campaign dates only.</span>
+                    )}
+                </div>
                 <div
                     ref={scheduleChartAreaRef}
                     className="flex-1 bg-background/50 rounded-lg border border-border/[0.58] overflow-hidden"
@@ -1729,7 +1784,32 @@ const PlanPage = ({
                     <span className="text-[11px] text-muted-foreground">
                         {runGroupCount} {runGroupCount === 1 ? 'group' : 'groups'} · {stats.total} {stats.total === 1 ? 'run' : 'runs'}
                     </span>
-                    {runGroupCount > 1 && (
+                    {stats.total > 0 && (
+                        <span className="flex flex-wrap items-center gap-1" role="group" aria-label="Show runs">
+                            {RUN_FILTERS.map((filter) => {
+                                const active = runFilter === filter.key;
+                                const count = runFilterCounts[filter.key];
+                                return (
+                                    <button
+                                        key={filter.key}
+                                        type="button"
+                                        aria-pressed={active}
+                                        title={filter.title}
+                                        onClick={() => { setRunFilter(filter.key); setFilterFoldedGroups({}); }}
+                                        className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                                            active
+                                                ? 'border-primary/40 bg-primary/15 text-primary'
+                                                : `border-border text-muted-foreground hover:border-ring hover:text-foreground ${
+                                                    count > 0 && (filter.key === 'errors' || filter.key === 'missing') ? 'text-warning' : ''}`
+                                        }`}
+                                    >
+                                        {filter.label} {count}
+                                    </button>
+                                );
+                            })}
+                        </span>
+                    )}
+                    {runGroupCount > 1 && runFilter === 'all' && (
                         <span className="flex items-center gap-1 text-[11px]">
                             <button type="button" onClick={() => setAllGroupsFolded(false)} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Open all</button>
                             <span className="text-muted-foreground">·</span>
@@ -1892,8 +1972,14 @@ const PlanPage = ({
                         No planned runs yet. Use New Run Group to start the campaign plan.
                     </div>
                 )}
-                {Object.entries(groupedTasks).map(([group, tasks]) => {
-                    const folded = isGroupCollapsed(group);
+                {runFilter !== 'all' && visibleGroupEntries.length === 0 && stats.total > 0 && (
+                    <div className="rounded-xl border border-border bg-card/60 p-4 text-center text-xs text-muted-foreground">
+                        No runs match "{RUN_FILTERS.find((f) => f.key === runFilter)?.label}".
+                    </div>
+                )}
+                {visibleGroupEntries.map(([group, tasks, shownTasks]) => {
+                    const filtering = runFilter !== 'all';
+                    const folded = filtering ? !!filterFoldedGroups[group] : isGroupCollapsed(group);
                     const summary = summarizeRunGroup(tasks);
                     const objective = getGroupObjective(group);
                     const groupColor = scheduleGroupColorByName[group];
@@ -1904,7 +1990,9 @@ const PlanPage = ({
                         >
                             <button
                                 type="button"
-                                onClick={() => toggleGroupCollapse(group)}
+                                onClick={() => (filtering
+                                    ? setFilterFoldedGroups((prev) => ({ ...prev, [group]: !prev[group] }))
+                                    : toggleGroupCollapse(group))}
                                 aria-expanded={!folded}
                                 title={folded ? 'Show the runs in this group' : 'Fold this group'}
                                 className={`flex w-full items-center gap-2 rounded-lg text-left ${folded ? '' : 'mb-4'}`}
@@ -1921,7 +2009,9 @@ const PlanPage = ({
                                 )}
                                 <h2 className="shrink-0 font-mono text-base font-bold text-foreground">{group}</h2>
                                 <span className="shrink-0 text-xs text-muted-foreground">
-                                    {tasks.length} {tasks.length === 1 ? 'run' : 'runs'}
+                                    {filtering
+                                        ? `${shownTasks.length} of ${tasks.length} ${tasks.length === 1 ? 'run' : 'runs'} shown`
+                                        : `${tasks.length} ${tasks.length === 1 ? 'run' : 'runs'}`}
                                     {summary.map((part) => (
                                         <React.Fragment key={part.label}>
                                             {' · '}
@@ -2086,7 +2176,7 @@ const PlanPage = ({
                                         );
                                     })()}
                                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 min-[1700px]:grid-cols-4">
-                                        {tasks.map(renderRunCard)}
+                                        {shownTasks.map(renderRunCard)}
                                     </div>
                                 </>
                             )}

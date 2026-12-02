@@ -394,6 +394,17 @@ The figures and the campaign schedule are at the top. Below them, each run group
 is one row with its run count and status (done, error, cancelled, missing
 metadata); click a row to show its runs.
 
+- **Campaign Schedule** shows the campaign, from **Start** to **Deadline** of
+  Project Description. Runs dated outside it (for example an old test date) are
+  left out, with a note such as *1 run outside these dates not shown*; **Show all
+  dates** shows every run and **Campaign dates only** goes back. Without a Start
+  date the chart shows all dates. Drag a run in the chart to change its date.
+- **Filters** above the run groups, each with its count: **All**, **Open** (not
+  done and not cancelled: what is left), **Errors** and **Missing metadata**
+  (runs without H2 %, ignition, vent or a data file). With a filter on, only the
+  groups with matching runs are shown, open, with only those runs (*2 of 8 runs
+  shown*). A filter only changes what is shown.
+
 1. Start a group: click **New Run Group** and enter the **Group ID** (e.g.
    `VH2D-G01`), an optional objective and the first run: **Run #** (e.g. `1`, or
    `1-R1` for a repeat), **H2 vol.%** and the planned date. The run name is built

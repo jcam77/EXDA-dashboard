@@ -8,10 +8,10 @@ running EXDA.
 
 | Command | Runs | Count |
 | --- | --- | ---: |
-| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 253 + 119 + 19 |
+| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 253 + 124 + 19 |
 | `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 253 (4 skipped) |
 | `npm run test:backend` | Only the calculation reference tests (quick check) | 8 |
-| `npm run test:frontend` | Frontend unit tests (vitest) | 119 |
+| `npm run test:frontend` | Frontend unit tests (vitest) | 124 |
 | `npm run test:e2e` | End-to-end tests (Playwright) | 19 |
 | `npm run lint` | ESLint on the frontend | – |
 | `npm run test:report` | Opens the last Playwright HTML report | – |
@@ -77,6 +77,7 @@ check are in [backend/VERIFICATION.md](../backend/VERIFICATION.md).
 | --- | ---: | --- |
 | `gas-mixing-logic.test.js` | 19 | Stale results, calculation request, pressure units, dosage model, chamber geometry never assumed |
 | `project-team.test.js` | 12 | Campaign dates, days on site, order, role suggestions |
+| `plan-view.test.js` | 5 | Plan: campaign window of the schedule, runs outside it, run filters (open, errors, missing metadata) |
 | `capability-cloud.test.js` | 8 | Capabilities cloud on the Projects page |
 | `mapping-validation.test.js` | 8 | Sensor and camera record validation |
 | `checklist-definition.test.js` | 7 | Checklist editing helpers, copy with new ids |
