@@ -1746,8 +1746,37 @@ def _extract_model_name(model_entry):
     ).strip()
 
 
-def _list_ollama_models():
-    """Return available model names and an error string when Ollama is unavailable."""
+def is_cloud_model(name, entry=None):
+    """True for a model that runs on Ollama's servers (needs an Ollama account
+    and credits; prompts leave this computer): a remote_host in the list entry,
+    or a tag ending in 'cloud' (gpt-oss:20b-cloud, glm-5.2:cloud)."""
+    remote = None
+    if isinstance(entry, dict):
+        remote = entry.get("remote_host") or entry.get("remote_model")
+    elif entry is not None:
+        remote = getattr(entry, "remote_host", None) or getattr(entry, "remote_model", None)
+    tag = str(name or "").rsplit(":", 1)[-1].lower()
+    return bool(remote) or tag.endswith("cloud")
+
+
+def order_models(models):
+    """Installed models only: local ones first (free, data stays here), then
+    cloud ones; within each group the configured default, then the preferred
+    list, then the rest in Ollama's order. models: [(name, cloud)]."""
+    preference = {name: index for index, name in enumerate(PREFERRED_AI_MODELS)}
+    unique = []
+    for name, cloud in models:
+        if name and name not in [n for n, _ in unique]:
+            unique.append((name, cloud))
+    ranked = sorted(
+        enumerate(unique),
+        key=lambda item: (item[1][1], preference.get(item[1][0], len(preference)), item[0]),
+    )
+    return [{"name": name, "cloud": cloud} for _index, (name, cloud) in ranked]
+
+
+def _list_ollama_model_info():
+    """([{name, cloud}], error). Only models Ollama reports as installed."""
     if not HAS_OLLAMA:
         return [], "ollama python package is not installed"
     try:
@@ -1757,38 +1786,63 @@ def _list_ollama_models():
             raw_models = models_response.get("models", []) or []
         else:
             raw_models = getattr(models_response, "models", []) or []
-        detected_names = [_extract_model_name(model) for model in raw_models]
-        names = _unique_preserve_order([*PREFERRED_AI_MODELS, *detected_names])
-        if not names:
-            return [], "Ollama responded, but no models are installed or visible"
-        return names, ""
+        detected = [(_extract_model_name(model), is_cloud_model(_extract_model_name(model), model)) for model in raw_models]
+        info = order_models(detected)
+        if not info:
+            return [], "Ollama responded, but no models are installed. Install one on this computer, e.g. 'ollama pull qwen3:8b'."
+        return info, ""
     except Exception as exc:
         return [], str(exc)
+
+
+def _list_ollama_models():
+    """Return installed model names (local first) and an error string when Ollama is unavailable."""
+    info, err = _list_ollama_model_info()
+    return [item["name"] for item in info], err
+
+
+# Ollama answers 402 (payment required) or 429 (too many requests) when the
+# account's cloud allowance is used up. That is not "AI offline".
+_CLOUD_LIMIT_MARKERS = ("status code: 402", "status code: 429", "usage credits", "usage limit", "rate limit")
+
+
+def cloud_limit_message(model, error_text):
+    """A clear message for a cloud quota error, or '' when the error is something else."""
+    text = str(error_text or "")
+    if not any(marker in text.lower() for marker in _CLOUD_LIMIT_MARKERS):
+        return ""
+    return (f"[Cloud limit: the Ollama account has no cloud allowance left for '{model}' ({text.strip()}). "
+            "Choose a model that runs on this computer (free, no account; install one with "
+            "'ollama pull qwen3:8b'), or add credits at https://ollama.com/plans.]")
 
 
 @ai_bp.route('/get_models', methods=['GET'])
 def get_models():
     """List available Ollama models and report real reachability."""
-    names, err = _list_ollama_models()
+    info, err = _list_ollama_model_info()
     if err:
         return jsonify({
             "success": False,
             "online": False,
-            "models": list(PREFERRED_AI_MODELS),
+            "models": [],
+            "modelInfo": [],
             "error": err,
             "ollama_host": ollama_host if HAS_OLLAMA else "",
         })
-    return jsonify({"success": True, "online": True, "models": names, "ollama_host": ollama_host})
+    return jsonify({"success": True, "online": True, "models": [item["name"] for item in info],
+                    "modelInfo": info, "ollama_host": ollama_host})
 
 
 @ai_bp.route('/ai_health', methods=['GET'])
 def ai_health():
     """Lightweight health endpoint used by the AiRA badge."""
-    names, err = _list_ollama_models()
+    info, err = _list_ollama_model_info()
     return jsonify({
         "success": not bool(err),
         "online": not bool(err),
-        "models": names if names else list(PREFERRED_AI_MODELS),
+        # Only installed models, local ones first; each marked cloud or local.
+        "models": [item["name"] for item in info],
+        "modelInfo": info,
         "error": err,
         "ollama_host": ollama_host if HAS_OLLAMA else "",
     })
@@ -2035,7 +2089,11 @@ def ai_research_stream():
             yield from emit_sse(final_response)
             yield "event: done\ndata: [DONE]\n\n"
         except Exception as exc:
-            yield f"data: [Error: AI service unreachable at {ollama_host} with model '{selected_model}' - {exc}]\n\n"
+            limit = cloud_limit_message(selected_model, exc)
+            if limit:
+                yield f"data: {limit}\n\n"
+            else:
+                yield f"data: [Error: AI service unreachable at {ollama_host} with model '{selected_model}' - {exc}]\n\n"
             yield "event: done\ndata: [DONE]\n\n"
 
     return Response(generate(), mimetype='text/event-stream')

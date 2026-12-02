@@ -130,6 +130,8 @@ const AiRAPage = ({ projectPath, chatHistory = [], setChatHistory, planMeta = {}
     const [query, setQuery] = useState('');
     const [isGenerating, setIsGenerating] = useState(false);
     const [models, setModels] = useState([]);
+    // Names of installed models that run on Ollama's servers (need credits; data leaves this computer).
+    const [cloudModels, setCloudModels] = useState([]);
     const [selectedModel, setSelectedModel] = useState('');
     const [copiedIndex, setCopiedIndex] = useState(null);
     const [isAtBottom, setIsAtBottom] = useState(true);
@@ -195,7 +197,9 @@ const AiRAPage = ({ projectPath, chatHistory = [], setChatHistory, planMeta = {}
             .then(res => res.json())
             .then(data => {
                 const nextModels = Array.isArray(data.models) ? data.models.filter(Boolean) : [];
+                const info = Array.isArray(data.modelInfo) ? data.modelInfo : [];
                 setModels(nextModels);
+                setCloudModels(info.filter((item) => item?.cloud).map((item) => item.name));
                 setSelectedModel(prev => nextModels.includes(prev) ? prev : (nextModels[0] || ''));
                 if (data.success && data.online) {
                     setAiStatus('online');
@@ -577,6 +581,13 @@ const handleAsk = () => {
                 stopStreaming({ flush: true });
                 return;
             }
+            if (event.data.startsWith('[Cloud limit:')) {
+                // Ollama reached, but the account's cloud allowance is used up: not "offline".
+                streamBufferRef.current += event.data;
+                setAiStatus('limited');
+                stopStreaming({ flush: true });
+                return;
+            }
             if (event.data.startsWith('[Error:')) {
                 streamBufferRef.current += event.data;
                 setAiStatus('offline');
@@ -732,8 +743,9 @@ const handleAsk = () => {
                     <div className="flex items-center gap-1">
                         <button onClick={() => { renderedCache.clear(); setChatHistory([]); }} className="p-2 text-muted-foreground hover:text-destructive transition-colors" title="Clear History"><Trash2 size={15}/></button>
                         <button onClick={saveChat} className="p-2 text-muted-foreground hover:text-primary transition-colors" title="Save Session"><Save size={15}/></button>
-                        <div className={`ml-1 flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-bold uppercase tracking-widest ${aiStatus === 'online' ? 'bg-success/10 text-success border-success/20' : aiStatus === 'offline' ? 'bg-destructive/10 text-destructive border-destructive/20' : aiStatus === 'disabled' ? 'bg-warning/10 text-warning border-warning/30' : 'bg-muted/50 text-muted-foreground border-border'}`}>
-                            <ShieldAlert size={10} /> {aiStatus === 'online' ? 'AI Online' : aiStatus === 'offline' ? 'AI Offline' : aiStatus === 'disabled' ? 'AI Disabled' : 'AI Status'}
+                        <div className={`ml-1 flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-bold uppercase tracking-widest ${aiStatus === 'online' ? 'bg-success/10 text-success border-success/20' : aiStatus === 'offline' ? 'bg-destructive/10 text-destructive border-destructive/20' : aiStatus === 'disabled' || aiStatus === 'limited' ? 'bg-warning/10 text-warning border-warning/30' : 'bg-muted/50 text-muted-foreground border-border'}`}
+                            title={aiStatus === 'limited' ? 'Ollama is reachable, but the cloud allowance of the Ollama account is used up. Choose a model that runs on this computer.' : undefined}>
+                            <ShieldAlert size={10} /> {aiStatus === 'online' ? 'AI Online' : aiStatus === 'offline' ? 'AI Offline' : aiStatus === 'disabled' ? 'AI Disabled' : aiStatus === 'limited' ? 'Cloud Limit' : 'AI Status'}
                         </div>
                         {/* Multi-Agent Toggle (commented out, not in use)
                         <div className="flex items-center ml-2">
@@ -798,7 +810,11 @@ const handleAsk = () => {
                                 className="appearance-none bg-card/60 border border-border text-[11px] text-muted-foreground pl-2 pr-6 py-0.5 rounded outline-none cursor-pointer hover:border-ring transition-colors"
                             >
                                 {models.length === 0 && <option value="">No Ollama models available</option>}
-                                {models.map(m => <option key={m} value={m}>{m}</option>)}
+                                {models.map(m => (
+                                    <option key={m} value={m}>
+                                        {cloudModels.includes(m) ? `${m} (cloud)` : `${m} (this computer)`}
+                                    </option>
+                                ))}
                             </select>
                             <ChevronDown size={10} className="absolute right-1 text-muted-foreground pointer-events-none" />
                         </div>
@@ -810,11 +826,25 @@ const handleAsk = () => {
                         >
                             <RefreshCw size={12} />
                         </button>
-                        <div className="ml-2 hidden md:flex items-center gap-2 text-[11px] uppercase tracking-widest">
-                            <span className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-primary">
-                                <Cloud size={10} /> Cloud‑Powered
-                            </span>
-                        </div>
+                        {selectedModel && (
+                            <div className="ml-2 hidden md:flex items-center gap-2 text-[11px] uppercase tracking-widest">
+                                {cloudModels.includes(selectedModel) ? (
+                                    <span
+                                        className="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning/10 px-2 py-1 text-warning"
+                                        title="Runs on Ollama's servers: needs an Ollama account with cloud allowance, and your question and the project context sent with it leave this computer."
+                                    >
+                                        <Cloud size={10} /> Cloud model
+                                    </span>
+                                ) : (
+                                    <span
+                                        className="inline-flex items-center gap-1 rounded-md border border-success/30 bg-success/10 px-2 py-1 text-success"
+                                        title="Runs on this computer: free, no account, nothing leaves this computer."
+                                    >
+                                        <Cpu size={10} /> On this computer
+                                    </span>
+                                )}
+                            </div>
+                        )}
                     </div>
                     {isGenerating ? (
                         <button onClick={stopStreaming} className="p-2 bg-destructive/10 text-destructive border border-destructive/20 rounded-lg hover:bg-destructive/20 transition-all">

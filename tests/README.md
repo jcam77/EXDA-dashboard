@@ -8,8 +8,8 @@ running EXDA.
 
 | Command | Runs | Count |
 | --- | --- | ---: |
-| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 244 + 119 + 19 |
-| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 244 (4 skipped) |
+| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 249 + 119 + 19 |
+| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 249 (4 skipped) |
 | `npm run test:backend` | Only the calculation reference tests (quick check) | 8 |
 | `npm run test:frontend` | Frontend unit tests (vitest) | 119 |
 | `npm run test:e2e` | End-to-end tests (Playwright) | 19 |
@@ -62,6 +62,7 @@ Output goes to `test-report-results/`.
 | `test_report_filenames.py` | 6 | Exports get a timestamped name and never overwrite an earlier one |
 | `test_run_metadata.py` | 4 | Informational project path; actual ignition time |
 | `test_health.py` | 2 | `/exda_health` identifies EXDA for the launchers |
+| `test_ai_models.py` | 5 | AiRA lists only installed models, local ones first and cloud ones marked; an Ollama cloud quota error gives a clear message (Ollama mocked) |
 
 Data and scripts: reference inputs in `backend/tests/reference_data/`, result
 exports in `backend/tests/results/`, Octave and Python comparison scripts in
