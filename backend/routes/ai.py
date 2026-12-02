@@ -1806,6 +1806,18 @@ def _list_ollama_models():
 _CLOUD_LIMIT_MARKERS = ("status code: 402", "status code: 429", "usage credits", "usage limit", "rate limit")
 
 
+_MODEL_GONE_MARKERS = ("status code: 410", "status code: 404", "was retired", "not found")
+
+
+def model_unavailable_message(model, error_text):
+    """A clear message when Ollama says the model no longer exists (410) or is not found (404)."""
+    text = str(error_text or "")
+    if not any(marker in text.lower() for marker in _MODEL_GONE_MARKERS):
+        return ""
+    return (f"[Model unavailable: Ollama cannot run '{model}' ({text.strip()}). Choose another model in AiRA. "
+            f"To remove it from the list, run 'ollama rm {model}' on the computer that runs Ollama.]")
+
+
 def cloud_limit_message(model, error_text):
     """A clear message for a cloud quota error, or '' when the error is something else."""
     text = str(error_text or "")
@@ -2089,7 +2101,7 @@ def ai_research_stream():
             yield from emit_sse(final_response)
             yield "event: done\ndata: [DONE]\n\n"
         except Exception as exc:
-            limit = cloud_limit_message(selected_model, exc)
+            limit = cloud_limit_message(selected_model, exc) or model_unavailable_message(selected_model, exc)
             if limit:
                 yield f"data: {limit}\n\n"
             else:

@@ -588,6 +588,13 @@ const handleAsk = () => {
                 stopStreaming({ flush: true });
                 return;
             }
+            if (event.data.startsWith('[Model unavailable:')) {
+                // Ollama reached, but this model is retired or missing: choose another one.
+                streamBufferRef.current += event.data;
+                setAiStatus('online');
+                stopStreaming({ flush: true });
+                return;
+            }
             if (event.data.startsWith('[Error:')) {
                 streamBufferRef.current += event.data;
                 setAiStatus('offline');

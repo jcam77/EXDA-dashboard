@@ -67,6 +67,14 @@ class CloudLimitTests(unittest.TestCase):
     def test_other_errors_are_left_alone(self):
         self.assertEqual(ai.cloud_limit_message("m", "connection refused"), "")
         self.assertEqual(ai.cloud_limit_message("m", "model 'x' not found (status code: 404)"), "")
+        self.assertEqual(ai.model_unavailable_message("m", "connection refused"), "")
+
+    def test_retired_model_gets_a_clear_message(self):
+        error = "deepseek-v3.1:671b was retired on July 15, 2026. Try glm-5.3-flash:cloud. (ref: x) (status code: 410)"
+        message = ai.model_unavailable_message("deepseek-v3.1:671b-cloud", error)
+        self.assertTrue(message.startswith("[Model unavailable:"))
+        self.assertIn("Try glm-5.3-flash:cloud", message)
+        self.assertIn("ollama rm deepseek-v3.1:671b-cloud", message)
 
 
 if __name__ == "__main__":
