@@ -8,8 +8,8 @@ running EXDA.
 
 | Command | Runs | Count |
 | --- | --- | ---: |
-| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 253 + 124 + 19 |
-| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 253 (4 skipped) |
+| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 258 + 124 + 19 |
+| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 258 (4 skipped) |
 | `npm run test:backend` | Only the calculation reference tests (quick check) | 8 |
 | `npm run test:frontend` | Frontend unit tests (vitest) | 124 |
 | `npm run test:e2e` | End-to-end tests (Playwright) | 19 |
@@ -46,6 +46,7 @@ Output goes to `test-report-results/`.
 | `test_h2s_bga.py` | 6 | H2S logs split into recordings (never joined), BGA columns in ppm |
 | `test_gas_mixing.py` | 18 | Gas mixing: required inputs, record history and archive, read-only consistency check |
 | `test_project_store.py` | 13 | Atomic saves, previous versions in History/, change log, unreadable files never overwritten, damaged plan reported at open, delete only project folders |
+| `test_archive.py` | 5 | Archive check (reports missing, ok, outdated; format updates ignored; runs), archive date and history, read-only while archived, unarchive only with a name and a reason, all-runs-done stays editable |
 | `test_concurrency.py` | 14 | Outdated copies refused (409), one writer per project (423) |
 | `test_rename_runs.py` | 4 | Run-folder renames: preview, all-or-nothing, logged |
 | `test_checklist_and_overrides.py` | 3 | Checklist snapshot per run; run overrides follow renames |

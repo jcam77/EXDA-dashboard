@@ -134,6 +134,23 @@ class ProjectLockedError(StoreConflict):
         return {**super().to_payload(), "locked": True, "holder": public_lock(self.holder)}
 
 
+class ProjectArchivedError(StoreConflict):
+    """The user archived the project: it is read-only until it is unarchived."""
+
+    http_status = 423
+
+    def __init__(self, archived_at=None):
+        self.archived_at = archived_at
+        when = f" on {_local_time_text(archived_at)}" if archived_at else ""
+        super().__init__(
+            f"Read-only: this project was archived{when}. Nothing was saved. "
+            "To change it, unarchive it first (project status)."
+        )
+
+    def to_payload(self):
+        return {**super().to_payload(), "archived": True, "archivedAt": self.archived_at}
+
+
 class UnreadableFileError(StoreConflict):
     """The file to replace is not readable JSON, so it is left as it is."""
 
@@ -389,10 +406,38 @@ def release_lock(project_root, client_id=None, closing=False):
         return lock_status(project_root, client_id)
 
 
-def assert_can_write(project_root):
+def archived_status(project_root):
+    """{'archivedAt': ...} when the user set the project to archived, else None.
+
+    Only the status the user chose counts (Plan/project_status.json, or the
+    older copy at the project root); the "archived" EXDA derives when all runs
+    are done is not stored there and does not make a project read-only.
+    """
+    for path in (os.path.join(project_root, "Plan", "project_status.json"),
+                 os.path.join(project_root, "project_status.json")):
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8-sig") as handle:
+                status = json.load(handle)
+        except Exception:
+            return None
+        if isinstance(status, dict) and str(status.get("status") or "").strip().lower() == "archived":
+            return {"archivedAt": status.get("archivedAt")}
+        return None
+    return None
+
+
+def assert_can_write(project_root, allow_archived=False):
+    """Raise when this window may not write: another window holds the lock, or
+    the project is archived (allow_archived for the status change itself)."""
     lock = read_lock(project_root)
     if lock_is_active(lock) and not _is_owner(lock, current_client()):
         raise ProjectLockedError(lock)
+    if not allow_archived:
+        archived = archived_status(project_root)
+        if archived is not None:
+            raise ProjectArchivedError(archived.get("archivedAt"))
 
 
 def _strip_bookkeeping(value):
@@ -506,14 +551,14 @@ def _rel(project_root, path):
 
 
 def save_text_tracked(project_root: str, path: str, text: str, action: str = "save", context=None,
-                      expected_version=None) -> dict:
+                      expected_version=None, allow_archived=False) -> dict:
     """Atomically write text, keeping the previous version and logging the change.
 
     expected_version: the version the caller loaded ('' = file did not exist).
     None skips the check (internal callers, old clients).
     """
     with _WRITE_LOCK:
-        assert_can_write(project_root)
+        assert_can_write(project_root, allow_archived=allow_archived)
         if expected_version is not None:
             current = file_version(path)
             if str(expected_version) != current:
@@ -585,9 +630,9 @@ def _save_text_tracked_unlocked(project_root, path, text, action, context):
 
 
 def save_json_tracked(project_root: str, path: str, payload, action: str = "save", context=None,
-                      expected_version=None) -> dict:
+                      expected_version=None, allow_archived=False) -> dict:
     return save_text_tracked(project_root, path, json.dumps(payload, indent=2, ensure_ascii=False), action, context,
-                             expected_version=expected_version)
+                             expected_version=expected_version, allow_archived=allow_archived)
 
 
 def find_project_root(path: str):

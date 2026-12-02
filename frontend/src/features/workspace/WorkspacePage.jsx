@@ -28,6 +28,7 @@ const localTimeText = (iso) => {
 import { FILE_KINDS, baseVersionFor, forgetVersions, isStoreConflict, rememberVersion } from '../../utils/fileVersions';
 import { useAnalysisPipeline } from './hooks/useAnalysisPipeline';
 import { useDataImportPipeline } from './hooks/useDataImportPipeline';
+import { ArchiveProjectDialog, UnarchiveProjectDialog } from '../../components/ArchiveProjectDialogs';
 /* global __EXDA_MVP_MODE__, __EXDA_MVP_UNLOCK_PASSWORD__ */
 
 /**
@@ -290,6 +291,9 @@ const WorkspacePage = () => {
   const experimentalFlameData = null;
   const [selectedCases, setSelectedCases] = useState([]);
   const [projectStatusFromFile, setProjectStatusFromFile] = useState('');
+  // 9f: date the user archived the project ('' when not archived), and the open archive dialog.
+  const [projectArchivedAt, setProjectArchivedAt] = useState('');
+  const [archiveDialog, setArchiveDialog] = useState(null);  // { mode: 'archive' } | { mode: 'unarchive', target }
   const [isUpdatingProjectStatus, setIsUpdatingProjectStatus] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -545,6 +549,7 @@ const WorkspacePage = () => {
                   }
                   const statusFromFile = (state.project_status?.status || '').toString().toLowerCase();
                   setProjectStatusFromFile(statusFromFile);
+                  setProjectArchivedAt(String(state.project_status?.archivedAt || ''));
                   
                   // 2. Recover the Data file list from the project folder
                   // This ensures the Data tab doesn't go empty after a browser refresh
@@ -669,7 +674,10 @@ const WorkspacePage = () => {
 
   // One writer per project: this window holds the project lock, or is read-only.
   const [projectLock, setProjectLock] = useState({ owned: null, holder: null });
-  const isReadOnly = projectLock.owned === false;
+  // Read-only: another window holds the project, or the user archived it (9f).
+  const lockReadOnly = projectLock.owned === false;
+  const isArchived = projectStatusFromFile === 'archived';
+  const isReadOnly = lockReadOnly || isArchived;
   const callProjectLock = useCallback(async (action, extra = {}) => {
       if (!projectPath) return null;
       try {
@@ -864,6 +872,15 @@ const WorkspacePage = () => {
       if (!projectPath) return;
       if (!PROJECT_STATUS_OPTIONS.includes(normalized)) return;
       if (normalized === projectStatus) return;
+      // Archiving checks the reports and runs first; unarchiving needs a name and a reason (9f).
+      if (normalized === 'archived') {
+          setArchiveDialog({ mode: 'archive' });
+          return;
+      }
+      if (isArchived) {
+          setArchiveDialog({ mode: 'unarchive', target: normalized });
+          return;
+      }
 
       setIsUpdatingProjectStatus(true);
       try {
@@ -883,7 +900,7 @@ const WorkspacePage = () => {
       } finally {
           setIsUpdatingProjectStatus(false);
       }
-  }, [apiBaseUrl, notify, projectPath, projectStatus]);
+  }, [apiBaseUrl, isArchived, notify, projectPath, projectStatus]);
 
   const formatLastSaved = (value) => {
       if (!value) return 'Not saved yet';
@@ -1072,6 +1089,11 @@ const WorkspacePage = () => {
       if (!projectPath) {
           if (!silent) notify('error', 'Save Failed', 'No project selected');
           return { success: false, error: 'No project selected' };
+      }
+      if (isArchived) {
+          const message = 'Read-only: this project is archived. Nothing was saved.';
+          if (!silent) notify('error', 'Read-only', message);
+          return { success: false, error: message, readOnly: true };
       }
       if (isReadOnly) {
           const holder = projectLock.holder || {};
@@ -1366,7 +1388,7 @@ const WorkspacePage = () => {
       }
       if (!silent) notify('success', 'Project Saved', details);
       return { success: true, savedItems };
-  }, [activeTab, apiBaseUrl, checklistState, hasSensorsStateForSave, isReadOnly, normalizeSensorsStateForSave, notify, projectLock.holder, projectPath, reportStoreConflict, savePlan, unreadableAtOpen.checklist]);
+  }, [activeTab, apiBaseUrl, checklistState, hasSensorsStateForSave, isArchived, isReadOnly, normalizeSensorsStateForSave, notify, projectLock.holder, projectPath, reportStoreConflict, savePlan, unreadableAtOpen.checklist]);
 
   const handleCloseProject = async () => {
       const confirmClose = await confirmWithModal({
@@ -1886,7 +1908,53 @@ const WorkspacePage = () => {
                     </header>
 
           <div className={`w-full p-6 flex-1 animate-in fade-in slide-in-from-bottom-2 duration-700 relative z-0 ${activeTab === 'home' ? 'overflow-hidden' : 'overflow-y-auto scroll-smooth'}`}>
-              {isReadOnly && (
+              {isArchived && !lockReadOnly && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground" role="status">
+                      <span>
+                          <strong className="text-foreground">Archived{projectArchivedAt ? ` on ${String(projectArchivedAt).slice(0, 10)}` : ''}: read-only.</strong>{' '}
+                          The campaign is closed; nothing can be changed, and changes made on screen are not saved. Exports are still possible.
+                      </span>
+                      <button
+                          type="button"
+                          className="rounded border border-border px-3 py-1 font-semibold text-foreground hover:bg-muted"
+                          onClick={() => setArchiveDialog({ mode: 'unarchive', target: 'active' })}
+                      >
+                          Unarchive…
+                      </button>
+                  </div>
+              )}
+              {archiveDialog?.mode === 'archive' && (
+                  <ArchiveProjectDialog
+                      apiBaseUrl={apiBaseUrl}
+                      projectPath={projectPath}
+                      projectName={String(projectPath || '').split(/[\\/]/).filter(Boolean).pop() || ''}
+                      onCancel={() => setArchiveDialog(null)}
+                      onArchived={(status) => {
+                          setArchiveDialog(null);
+                          setProjectStatusFromFile('archived');
+                          setProjectArchivedAt(String(status?.archivedAt || ''));
+                          setPlanMeta((prev) => ({ ...(prev || {}), status: 'archived' }));
+                      }}
+                  />
+              )}
+              {archiveDialog?.mode === 'unarchive' && (
+                  <UnarchiveProjectDialog
+                      apiBaseUrl={apiBaseUrl}
+                      projectPath={projectPath}
+                      projectName={String(projectPath || '').split(/[\\/]/).filter(Boolean).pop() || ''}
+                      archivedAt={projectArchivedAt}
+                      targetStatus={archiveDialog.target || 'active'}
+                      onCancel={() => setArchiveDialog(null)}
+                      onUnarchived={(status) => {
+                          const next = String(status?.status || archiveDialog.target || 'active');
+                          setArchiveDialog(null);
+                          setProjectStatusFromFile(next);
+                          setProjectArchivedAt('');
+                          setPlanMeta((prev) => ({ ...(prev || {}), status: next }));
+                      }}
+                  />
+              )}
+              {lockReadOnly && (
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-xs text-warning">
                       <span>
                           <strong>Read-only.</strong>{' '}

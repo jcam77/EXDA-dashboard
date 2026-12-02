@@ -175,6 +175,8 @@ def ensure_project_status(base_path):
     status_file = _status_path(base_path)
     now = _now_iso()
     existing = read_project_status(base_path) or {}
+    if str(existing.get("status") or "").lower() == "archived":
+        return existing  # archived = read-only: opening it changes nothing
 
     status = {
         "project_name": existing.get("project_name") or os.path.basename(base_path),
@@ -311,7 +313,8 @@ def archive_project(project_path):
     project_path, err = resolve_project_path(project_path, require_project_folder=True)
     if err:
         return False, "Only an EXDA project folder can be deleted" if err == "Not a project folder" else err
-    project_store.assert_can_write(project_path)
+    # An archived project can still be moved to .trash (after a confirmation).
+    project_store.assert_can_write(project_path, allow_archived=True)
 
     parent_dir = os.path.dirname(project_path)
     trash_dir = os.path.join(parent_dir, ".trash")
@@ -325,8 +328,20 @@ def archive_project(project_path):
     except Exception as e:
         return False, str(e)
 
-def update_project_status(project_path, status_value):
-    """Persist status in status file and mirror it into latest plan meta."""
+MAX_UNARCHIVE_TEXT = 500
+
+
+def update_project_status(project_path, status_value, context=None, unarchive_by=None, unarchive_reason=None):
+    """Persist status in status file and mirror it into latest plan meta.
+
+    Archiving records the date (archivedAt, local time with offset) and makes
+    the project read-only (project_store.archived_status); unarchiving removes
+    archivedAt and records unarchivedAt. Unarchiving needs the name of the
+    person (unarchive_by) and a reason. Every archive and unarchive is kept in
+    archiveHistory in the status file and in the change log, with `context`
+    (e.g. the archive check summary). The status change itself is always
+    allowed, also on an archived project.
+    """
     if not project_path or not os.path.exists(project_path):
         return False, "Project path not found"
     if status_value not in ["planning", "active", "archived"]:
@@ -336,11 +351,36 @@ def update_project_status(project_path, status_value):
     if not status:
         return False, "Could not load status file"
 
+    was_archived = str(status.get("status") or "").lower() == "archived"
+    unarchiving = was_archived and status_value != "archived"
+    by = " ".join(str(unarchive_by or "").split())
+    reason = str(unarchive_reason or "").strip()
+    if unarchiving and (not by or not reason):
+        return False, "To unarchive this project, give your name and the reason."
+    if unarchiving and (len(by) > MAX_UNARCHIVE_TEXT or len(reason) > MAX_UNARCHIVE_TEXT):
+        return False, f"Name and reason may have at most {MAX_UNARCHIVE_TEXT} characters."
     status["status"] = status_value
     status["updated_at"] = _now_iso()
+    now_local = datetime.now().astimezone().isoformat(timespec="seconds")
+    history = status.get("archiveHistory") if isinstance(status.get("archiveHistory"), list) else []
+    if status_value == "archived" and not was_archived:
+        status["archivedAt"] = now_local
+        status.pop("unarchivedAt", None)
+        history.append({"action": "archived", "at": now_local, **(context or {})})
+        status["archiveHistory"] = history
+    elif unarchiving:
+        status.pop("archivedAt", None)
+        status["unarchivedAt"] = now_local
+        history.append({"action": "unarchived", "at": now_local, "by": by, "reason": reason, "newStatus": status_value})
+        status["archiveHistory"] = history
+        context = {**(context or {}), "unarchivedBy": by, "reason": reason}
+    action = ("archive_project" if status_value == "archived" and not was_archived
+              else "unarchive_project" if was_archived and status_value != "archived"
+              else "update_project_status")
 
     try:
-        project_store.save_json_tracked(project_path, _status_path(project_path), status, action="update_project_status")
+        project_store.save_json_tracked(project_path, _status_path(project_path), status, action=action,
+                                        context=context, allow_archived=True)
     except Exception as e:
         return False, str(e)
 
@@ -355,7 +395,8 @@ def update_project_status(project_path, status_value):
                 meta = {}
             meta["status"] = status_value
             plan_data["meta"] = meta
-            project_store.save_json_tracked(project_path, latest_plan, plan_data, action="update_project_status (plan meta.status)")
+            project_store.save_json_tracked(project_path, latest_plan, plan_data, action="update_project_status (plan meta.status)",
+                                            allow_archived=True)
         except Exception:
             pass
 

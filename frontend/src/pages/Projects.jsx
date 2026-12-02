@@ -9,6 +9,7 @@ import UnifiedModal from '../components/UnifiedModal';
 import { getBackendBaseUrl } from '../utils/backendUrl';
 import { formatExdaDate } from '../utils/timezone';
 import { useAppDialog } from '../hooks/useAppDialog';
+import { ArchiveProjectDialog, UnarchiveProjectDialog } from '../components/ArchiveProjectDialogs';
 
 const ProjectsPage = ({
   onOpenProject,
@@ -46,6 +47,8 @@ const ProjectsPage = ({
     });
   };
   const [selectedStatus, setSelectedStatus] = useState('all');
+  // 9f: archive check / unarchive (name and reason) for a project card.
+  const [archiveTarget, setArchiveTarget] = useState(null);  // { project, mode: 'archive' | 'unarchive', target }
   const [basePickerOpen, setBasePickerOpen] = useState(false);
   const [basePickerMode, setBasePickerMode] = useState('root');
   const [projectFolders, setProjectFolders] = useState([]);
@@ -301,6 +304,9 @@ const ProjectsPage = ({
         capabilities: project.capabilities || {},
         path: project.path,
         status: statusValue,
+        // Archived by the user (read-only), not only derived from all runs done.
+        archivedByUser: String(project.status?.status || '').toLowerCase() === 'archived',
+        archivedAt: String(project.status?.archivedAt || ''),
         objective: objectiveText,
         description,
         startDate: plan.start_date || plan.created_date || '',
@@ -511,6 +517,15 @@ const ProjectsPage = ({
   };
 
   const handleStatusChange = async (project, nextStatus) => {
+    if (nextStatus === project.status) return;
+    if (nextStatus === 'archived') {
+      setArchiveTarget({ project, mode: 'archive' });
+      return;
+    }
+    if (project.archivedByUser) {
+      setArchiveTarget({ project, mode: 'unarchive', target: nextStatus });
+      return;
+    }
     try {
       const res = await fetch(`${apiBaseUrl}/update_project_status`, {
         method: 'POST',
@@ -595,6 +610,11 @@ const ProjectsPage = ({
           <h3 className="text-lg font-bold text-foreground transition-colors group-hover:text-primary">
             {project.name}
           </h3>
+          {project.archivedByUser && (
+            <div className="mt-0.5 text-[11px] text-muted-foreground" title="Archived projects are read-only">
+              Archived{project.archivedAt ? ` ${project.archivedAt.slice(0, 10)}` : ''} · read-only
+            </div>
+          )}
         </div>
 
         <div className="space-y-4 p-6">
@@ -972,6 +992,26 @@ const ProjectsPage = ({
         onPick={handlePickBasePath}
       />
       <UnifiedModal modal={dialogModal} setModal={setDialogModal} />
+      {archiveTarget?.mode === 'archive' && (
+        <ArchiveProjectDialog
+          apiBaseUrl={apiBaseUrl}
+          projectPath={archiveTarget.project.path}
+          projectName={archiveTarget.project.name}
+          onCancel={() => setArchiveTarget(null)}
+          onArchived={() => { setArchiveTarget(null); reloadProjects(); }}
+        />
+      )}
+      {archiveTarget?.mode === 'unarchive' && (
+        <UnarchiveProjectDialog
+          apiBaseUrl={apiBaseUrl}
+          projectPath={archiveTarget.project.path}
+          projectName={archiveTarget.project.name}
+          archivedAt={archiveTarget.project.archivedAt}
+          targetStatus={archiveTarget.target || 'active'}
+          onCancel={() => setArchiveTarget(null)}
+          onUnarchived={() => { setArchiveTarget(null); reloadProjects(); }}
+        />
+      )}
     </div>
   );
 };

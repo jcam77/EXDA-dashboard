@@ -25,6 +25,7 @@ from routes.project_description import project_description_bp
 from routes.diagrams import diagrams_bp
 from routes.project_sources import project_sources_bp
 from routes.equipment import equipment_bp
+from routes.archive import archive_bp
 
 app = Flask(__name__)
 
@@ -111,6 +112,7 @@ app.register_blueprint(project_description_bp)
 app.register_blueprint(diagrams_bp)
 app.register_blueprint(project_sources_bp)
 app.register_blueprint(equipment_bp)
+app.register_blueprint(archive_bp)
 
 
 @app.route('/exda_health', methods=['GET'])

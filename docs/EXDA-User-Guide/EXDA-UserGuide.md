@@ -689,6 +689,20 @@ exported from their own tabs.
 - **Projects are marked.** Every project folder holds `exda-project.json`; EXDA
   never treats an ordinary folder as a project, and asks before creating project
   folders anywhere.
+- **Archiving closes the campaign.** Set the project status (top bar or project
+  card) to **Archived** when the campaign is finished. EXDA first checks:
+  - every report, PDF and CSV (Metadata Report, Plan, DAQ Systems, Sensors
+    Mapping, Cameras Mapping, Gas Mixing): **missing**, or **outdated** when the
+    data changed after the latest export. **Export … now** creates all of them
+    in one click from the saved data;
+  - runs still open and runs with missing metadata.
+
+  **Archive** (or **Archive anyway** when warnings remain) records the date and
+  what was still missing. An archived project is **read-only**: the banner says
+  *Archived on …: read-only*, nothing can be saved, exports still work. To change
+  it again, click **Unarchive…** and give **your name** and **the reason**; both
+  are kept in the project's archive history. A project whose runs are all done is
+  not archived until you choose Archived.
 
 ![Read-only window](images/14-read-only.png)
 

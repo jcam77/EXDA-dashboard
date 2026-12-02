@@ -219,10 +219,24 @@ def update_project_status():
     status_value = (data.get('status') or '').strip().lower()
     if not project_path:
         return jsonify({"success": False, "error": "Project path is required"}), 400
-    success, result = project_manager.update_project_status(project_path, status_value)
+    context = None
+    if status_value == "archived":
+        # Record what was still missing when the project was archived (9f).
+        from modules import archive_check
+        from routes.state import _sanitize_export_stem
+        resolved, err = project_manager.resolve_project_path(project_path, require_project_folder=True)
+        if not err:
+            try:
+                context = {"archiveCheck": archive_check.summary(archive_check.check(resolved, _sanitize_export_stem))}
+            except Exception:
+                context = None
+    success, result = project_manager.update_project_status(
+        project_path, status_value, context=context,
+        unarchive_by=data.get('unarchivedBy'), unarchive_reason=data.get('reason'),
+    )
     if success:
         return jsonify({"success": True, "status": result})
-    return jsonify({"success": False, "error": result}), 500
+    return jsonify({"success": False, "error": result}), 400
 
 
 def _quick_places():
