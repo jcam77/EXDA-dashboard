@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -109,6 +110,44 @@ class EwtFileRouteTests(unittest.TestCase):
         self.assertIn("conflicts with the unit in the file", conflict.get_json()["error"])
         outside = client.post("/analyze_ewt_file", json={"projectPath": str(self.root), "path": "/etc/hostname"})
         self.assertEqual(outside.status_code, 403)
+
+
+@unittest.skipIf(not ewt_analysis.HAS_EWT, "ewtpy not installed")
+class SecondPassFailureTests(unittest.TestCase):
+    """F1: a failing second EWT pass (cutoff estimate) gives a warning, not a crash."""
+
+    def test_first_pass_result_is_kept_with_a_warning(self):
+        fs = 500.0
+        t = np.arange(1000) / fs
+        y = 2.0 * np.sin(2 * np.pi * 20.0 * t) + 0.8 * np.sin(2 * np.pi * 80.0 * t)
+        content = "\n".join(f"{ti:.6f} {yi:.6f}" for ti, yi in zip(t, y))
+        real = ewt_analysis.perform_ewt_analysis
+        calls = []
+
+        def second_pass_fails(signal_values, sample_rate, max_num_peaks=5):
+            calls.append(max_num_peaks)
+            if len(calls) == 2:
+                return None, "EWT failed (simulated)"
+            return real(signal_values, sample_rate, max_num_peaks=max_num_peaks)
+
+        with mock.patch.object(ewt_analysis, "perform_ewt_analysis", side_effect=second_pass_fails):
+            response = flask_app.test_client().post("/analyze_ewt", json={
+                "content": content, "maxNumPeaks": 5, "pressureUnit": "kPa",
+            })
+        self.assertEqual(calls, [5, 8])
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        data = response.get_json()
+        self.assertGreater(len(data["energy"]), 0)
+        self.assertIn("cutoff estimate failed (EWT failed (simulated))", data["warning"])
+        self.assertEqual(data["summary"]["kneeModesUsed"], data["summary"]["numModes"])
+
+    def test_both_passes_failing_is_a_clear_error(self):
+        with mock.patch.object(ewt_analysis, "perform_ewt_analysis", return_value=(None, "EWT failed (simulated)")):
+            response = flask_app.test_client().post("/analyze_ewt", json={
+                "content": "0 1\n0.002 2\n0.004 3\n0.006 4", "maxNumPeaks": 5, "pressureUnit": "kPa",
+            })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "EWT failed (simulated)")
 
 
 if __name__ == "__main__":

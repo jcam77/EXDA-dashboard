@@ -340,24 +340,33 @@ def _ewt_core(t_uni, y_uni, fs, *, max_num_peaks, max_points, knee_modes, pressu
     knee_modes = _resolve_knee_modes(max_num_peaks=max_num_peaks, knee_modes=knee_modes)
 
     knee_modes_data, knee_warning = perform_ewt_analysis(y_uni, fs, max_num_peaks=knee_modes)
-    knee_energies, knee_pcts = calculate_energy(knee_modes_data)
     knee_energy_table = []
-    for i in range(len(knee_energies)):
-        mode = knee_modes_data[i]
-        f, pxx = signal.periodogram(mode, fs)
-        if len(f) > 1:
-            valid = f > 0
-            if np.any(valid):
-                peak_f = float(f[valid][np.argmax(pxx[valid])])
+    if knee_modes_data is None:
+        # F1: the second pass (more modes, for the cutoff estimate) failed. Keep
+        # the first-pass result and estimate the cutoff from its modes, and say so.
+        knee_warning = (f"The {knee_modes}-mode EWT pass for the cutoff estimate failed "
+                        f"({knee_warning or 'no result'}); the cutoff is estimated from the "
+                        f"{int(modes.shape[0])} modes shown.")
+        knee_modes = int(modes.shape[0])
+        knee_energy_table = [{"mode": row["mode"], "pct": row["pct"], "peakHz": row["peakHz"]} for row in energy_table]
+    else:
+        knee_energies, knee_pcts = calculate_energy(knee_modes_data)
+        for i in range(len(knee_energies)):
+            mode = knee_modes_data[i]
+            f, pxx = signal.periodogram(mode, fs)
+            if len(f) > 1:
+                valid = f > 0
+                if np.any(valid):
+                    peak_f = float(f[valid][np.argmax(pxx[valid])])
+                else:
+                    peak_f = float(f[np.argmax(pxx)])
             else:
-                peak_f = float(f[np.argmax(pxx)])
-        else:
-            peak_f = 0.0
-        knee_energy_table.append({
-            "mode": i,
-            "pct": knee_pcts[i],
-            "peakHz": peak_f
-        })
+                peak_f = 0.0
+            knee_energy_table.append({
+                "mode": i,
+                "pct": knee_pcts[i],
+                "peakHz": peak_f
+            })
 
     mode_spectrum = [
         {

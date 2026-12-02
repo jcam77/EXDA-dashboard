@@ -8,8 +8,8 @@ running EXDA.
 
 | Command | Runs | Count |
 | --- | --- | ---: |
-| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 242 + 119 + 19 |
-| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 242 (5 skipped) |
+| `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 244 + 119 + 19 |
+| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 244 (5 skipped) |
 | `npm run test:backend` | Only the calculation reference tests (quick check) | 8 (1 skipped) |
 | `npm run test:frontend` | Frontend unit tests (vitest) | 119 |
 | `npm run test:e2e` | End-to-end tests (Playwright) | 19 |
@@ -36,7 +36,7 @@ Output goes to `test-report-results/`.
 | `test_calculations_reference.py` | 8 | Pressure metrics (pMax, tMax, impulse) at several cutoffs, API results equal module results, plot interpolation is display only, EWT result shape, waveform parsing |
 | `test_pressure_processing.py` | 13 | Pressure analysis at full resolution, explicit units (file header wins), absolute/gauge with the run's P0, baseline, recorded processing |
 | `test_signal_reduction.py` | 18 | Plot reduction keeps every peak and clipping (min/max envelope), true sample count and rate; TPC5 files without timing or scaling attributes are refused; where each channel unit comes from |
-| `test_ewt_full_resolution.py` | 5 | EWT reads the file at full resolution, filtered decimation (no folded frequencies), unit from the file, time window |
+| `test_ewt_full_resolution.py` | 7 | EWT reads the file at full resolution, filtered decimation (no folded frequencies), unit from the file, time window; a failing second EWT pass gives a warning, not a crash |
 | `test_screening_peaks.py` | 7 | Peak table: required time range, max and time of max from every sample |
 | `test_channel_units.py` | 4 | Unit from a channel name only by whole words ("Signal" is not a trigger) |
 | `test_h2s_bga.py` | 6 | H2S logs split into recordings (never joined), BGA columns in ppm |

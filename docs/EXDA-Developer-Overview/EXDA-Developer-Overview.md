@@ -61,6 +61,7 @@ verified today, and what to improve before the calculations are extended.
 | No project-specific content in the app (after 6.0.7) | New projects get a general safety checklist (`NEW_PROJECT_TEMPLATE`, no hall, valve or procedure names; `BUILTIN_V1` unchanged for old projects without a checklist file). "Copy checklist from another project" in the checklist editor (new ids, nothing saved before Save; read-only `/other_projects` in its own blueprint, reusable for other copy features). New sensors and cameras no longer start with "Kistler" or a fixed chamber origin: the origin list comes from the project's records, and a new record takes the origin its mapping shares. Old "VH2D-Project" demo lookups made generic; VH2D example texts made neutral | [checklist_definition.py](../../backend/modules/checklist_definition.py), [project_sources.py](../../backend/routes/project_sources.py), [CopyFromProject.jsx](../../frontend/src/components/CopyFromProject.jsx), [coordinateOrigins.js](../../frontend/src/utils/coordinateOrigins.js) |
 | Safety Checks and Equipment & Setup (after 6.0.7) | Checklist tab: "Checks" renamed "Safety Checks"; Safety Checks, Safety Procedures and Equipment & Setup cards fold to one status line (remembered per project in localStorage via `useStoredOpen`). New Equipment & Setup list in `Reports/equipment.json` (`exda-equipment/1`; own blueprint `/get_equipment`, `/save_equipment`, tracked saves): groups of items with quantity and note, one tick ("ready") or, in travel mode, packed / on site / returned (group counts, bars and folding follow the list's current step, `currentStep` / `groupProgress`); never reset with the safety checks, not part of READY (shown as its own line, `bg-info` bars, in the Checklist Progress card). No file until the user starts one (7 standard groups) or copies one from another project (new ids, no ticks). Ticks show at once and are saved in order (quick clicks queued). In the Metadata Report (CSV section, PDF page) | [equipment.py](../../backend/modules/equipment.py), [routes/equipment.py](../../backend/routes/equipment.py), [EquipmentCard.jsx](../../frontend/src/components/EquipmentCard.jsx), [equipment.js](../../frontend/src/utils/equipment.js) |
 | Data-integrity review (after 6.1.0) | Review of every path that writes project data (2 December 2026); results in section 7 (S10–S15). Fixed: (1) **unreadable JSON is never replaced**: `save_text_tracked` raises `UnreadableFileError` (409, `unreadableFile: true`) when a `.json` file exists but is empty or not valid JSON, instead of overwriting it with a History copy; (2) **damaged plan or checklist ticks are reported at open**: `/get_project_state` returns `planProblems` and `checklistProblem` (before, an unreadable plan was skipped silently, the page opened an empty plan and autosave wrote it); the workspace shows "Some project files cannot be read", does not save that file until the project is opened again, and Save Now saves the other modules and reports "Partly Saved"; (3) **Save Now reads before it writes**: if `/get_sensors_mapping` or `/get_cameras_mapping` fails, that mapping is not saved (before, an empty mapping was saved without `baseVersion`); (4) **delete (archive) only moves a project folder** (not a group or any other folder) and not while another window holds the project lock (423) | [project_store.py](../../backend/modules/project_store.py), `get_project_state` in [state.py](../../backend/routes/state.py), `archive_project` in [project_manager.py](../../backend/modules/project_manager.py), `syncProject` / `savePlan` / `saveProject` in [WorkspacePage.jsx](../../frontend/src/features/workspace/WorkspacePage.jsx), tests in [test_project_store.py](../../backend/tests/test_project_store.py) |
+| EWT second pass no longer crashes: F1 (after 6.1.0) | When the second EWT pass (cutoff estimate) fails, the first-pass result is returned with a warning and the cutoff is estimated from its modes, instead of a 500 error | [ewt_analysis.py](../../backend/modules/ewt_analysis.py) (`_ewt_core`) |
 | EWT at full resolution: F4, F5 (after 6.1.0) | EWT on a project file reads every sample (`/analyze_ewt_file`, `daq_reader`), cuts the time window, and decimates with an anti-alias filter only above 200 000 samples (factor, filter and rates recorded and shown); before, it analysed the plot preview. The unit comes from the file (`auto`), no longer an assumed bar. EWT plot series is a min/max envelope | [ewt_analysis.py](../../backend/modules/ewt_analysis.py) (`analyze_ewt_signal`, `decimate_for_ewt`), `/analyze_ewt_file` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py), [useAnalysisPipeline.js](../../frontend/src/features/workspace/hooks/useAnalysisPipeline.js), [EwtAnalysis.jsx](../../frontend/src/pages/EwtAnalysis.jsx) |
 | Unit from channel name by whole words: F10 (after 6.1.0) | A channel without a unit in the file gets V (trigger) or ppm (concentration) from its name only when a whole word matches (`trigger`, `trig`, `ign`, `ignition`, `ttl`, `volt`, `voltage`; `conc`, `concentration`, `ppm`, `h2cm`, `hydrogen`), after splitting on separators, case changes and digits; "Signal" is no longer a trigger. The reason names the matched word | [channel_units.py](../../backend/modules/channel_units.py), `/preview_multichannel` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py) |
 | Assumed units shown: F19 (after 6.1.0) | Screening channels whose unit is not in the file carry a badge: "unit assumed" (from the channel name or export layout, reason in the tooltip), "no unit in file", or "unit set by you"; in the channel list, chips, plot titles and peak table. Backend adds `unitReason` per channel | [UnitOriginBadge.jsx](../../frontend/src/components/UnitOriginBadge.jsx), `unitOrigin` in [units.js](../../frontend/src/utils/units.js), `/preview_multichannel` in [calculation_api_routes.py](../../backend/routes/calculation_api_routes.py) |
@@ -550,13 +551,14 @@ running the current code.
 
 ### High
 
-**F1 — EWT crashes when the second decomposition fails** (verified).
-[ewt_analysis.py:193–194](../../backend/modules/ewt_analysis.py#L193):
-`perform_ewt_analysis` returns `None` on failure, and
-`calculate_energy(None)` raises `TypeError`. The first call is guarded and
-this one is not. The user gets a 500 error instead of the warning.
-*Fix:* return the first-pass result with a warning when the knee pass fails;
-add a test with a mocked failure.
+**F1 — EWT crashed when the second decomposition failed. Fixed after
+6.1.0.** `perform_ewt_analysis` returns `None` on failure, and the second
+pass (more modes, for the cutoff estimate) passed it on to
+`calculate_energy`, so the user got a 500 error. *Now* the first-pass result
+is kept, the cutoff is estimated from its modes (`kneeModesUsed` says how
+many), and the warning names the failed pass. If the first pass fails, the
+request ends with that error (400). Tests with a simulated failure in
+`test_ewt_full_resolution.py` (`SecondPassFailureTests`).
 
 **F2 — EWT energy includes the DC offset, so the suggested cutoff depends on
 gauge vs absolute pressure** (verified). The same 5 + 50 Hz test signal gives a
@@ -798,7 +800,7 @@ right after this review (section 6), followed by F19 (assumed units shown).
 
 | Suite | Files | Tests | Notes |
 | --- | --- | ---: | --- |
-| Backend unittest | 26 in [backend/tests/](../../backend/tests) | 242 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
+| Backend unittest | 26 in [backend/tests/](../../backend/tests) | 244 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
 | Frontend vitest | 22 in [frontend/tests/](../../frontend/tests) | 119 | Gas-mixing logic, technical skills list, Windows paths, units (incl. trigger detection), peak formatting, capabilities cloud, picker start folder, run data files, mappings, versions, formatting, path crumbs, Project Description, Project Team |
 | End-to-end | 2 in [tests/e2e/](../../tests/e2e) | 19 | Playwright; start their own app on 5055/5175 with a temporary projects folder (a running EXDA is not used); need Playwright's Chromium (`npx playwright install chromium`) |
 | Guide media | [docs/EXDA-User-Guide/tools/](../EXDA-User-Guide/tools) | – | Not a test, but it clicks through every MVP tab on synthetic data, so a broken flow shows up when the media are regenerated |
@@ -894,8 +896,7 @@ scripts take units explicitly instead of guessing.
 
 ### 9.4 Order of work
 
-1. Fix F1 (crash), which is small and independent (F4, F5, F10 and the
-   audit items F17–F19 are fixed).
+1. Done after 6.1.0: F1, F4, F5, F10 and the audit items F17–F19.
 2. Point the skipped Butterworth test at the existing fixture; remove the
    magnitude guess from both comparison scripts; turn the stored Octave CSVs
    into automated tolerance tests (§9.2).
