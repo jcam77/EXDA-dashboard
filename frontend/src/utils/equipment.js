@@ -94,10 +94,31 @@ export const listProblem = (list) => {
   return '';
 };
 
-// Is an item done in the current mode?
-export const itemDone = (item, travelMode) => (travelMode
-  ? TRAVEL_TICKS.every(({ key }) => item[key])
-  : Boolean(item.ready));
+// Travel mode: the step of the trip the whole list is at, the first of
+// packed / on site / returned that not every item has yet (returned once all
+// are back). Group counts follow this step, so a group that is fully packed
+// counts as done while packing, and counts again when it has to be on site.
+export const currentStep = (list) => {
+  const items = (list?.groups || []).flatMap((group) => group.items || []);
+  return TRAVEL_TICKS.find(({ key }) => items.some((item) => !item[key])) || TRAVEL_TICKS[TRAVEL_TICKS.length - 1];
+};
+
+// The tick that counts now: 'ready' in normal mode, the current step in travel mode.
+export const countedTick = (list) => (list?.travelMode ? currentStep(list).key : 'ready');
+
+// Is an item done for what counts now?
+export const itemDone = (item, list) => Boolean(item?.[countedTick(list)]);
+
+// A group's count for what counts now: { done, total, label } (no label in normal mode or for an empty group).
+export const groupProgress = (group, list) => {
+  const items = group?.items || [];
+  const key = countedTick(list);
+  return {
+    done: items.filter((item) => item[key]).length,
+    total: items.length,
+    label: list?.travelMode && items.length ? currentStep(list).label : '',
+  };
+};
 
 export const progress = (list) => {
   const items = (list?.groups || []).flatMap((group) => group.items || []);

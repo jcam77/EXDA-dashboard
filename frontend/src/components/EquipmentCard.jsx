@@ -4,7 +4,7 @@ import ChecklistGroupIcon from './ChecklistGroupIcon';
 import CopyFromProject from './CopyFromProject';
 import { moveInArray, newId } from '../utils/checklistDefinition';
 import {
-  blankItem, cleanForSave, cloneList, copyFromOther, ICON_CHOICES, itemDone, listProblem, progress,
+  blankItem, cleanForSave, cloneList, copyFromOther, currentStep, groupProgress, ICON_CHOICES, itemDone, listProblem, progress,
   removedTickedItems, startingList, TRAVEL_TICKS, usedIds,
 } from '../utils/equipment';
 
@@ -130,6 +130,7 @@ const EquipmentCard = ({ apiBaseUrl, projectPath, readOnly = false, showConfirm,
   const updateItem = (gIdx, iIdx, patch) => updateItems(gIdx, (items) => items.map((it, i) => (i === iIdx ? { ...it, ...patch } : it)));
 
   const counts = progress(list);
+  const step = currentStep(list);
   const progressText = travel
     ? `Packed ${counts.packed}/${counts.items} · On site ${counts.onSite}/${counts.items} · Returned ${counts.returned}/${counts.items}`
     : `${counts.ready}/${counts.items} checked`;
@@ -268,7 +269,7 @@ const EquipmentCard = ({ apiBaseUrl, projectPath, readOnly = false, showConfirm,
       {!editing && hasGroups && (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {list.groups.map((group) => {
-              const done = group.items.filter((item) => itemDone(item, travel)).length;
+              const { done, label: stepLabel } = groupProgress(group, list);
               const complete = group.items.length > 0 && done === group.items.length;
               const folded = manualFold[group.id] ?? complete;
               return (
@@ -282,7 +283,7 @@ const EquipmentCard = ({ apiBaseUrl, projectPath, readOnly = false, showConfirm,
                     <span className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase tracking-widest ${
                       complete ? 'border-primary/30 bg-primary/10 text-primary' : 'border-border bg-muted/40 text-muted-foreground'
                     }`}>
-                      {complete && <Check size={11} />}{done}/{group.items.length}
+                      {complete && <Check size={11} />}{stepLabel ? `${stepLabel} ` : ''}{done}/{group.items.length}
                     </span>
                     <ChevronDown size={16} className={`shrink-0 text-muted-foreground transition-transform ${folded ? '-rotate-90' : ''}`} />
                   </button>
@@ -295,11 +296,14 @@ const EquipmentCard = ({ apiBaseUrl, projectPath, readOnly = false, showConfirm,
                       {group.items.length === 0 && <div className="px-3 py-2 text-xs italic text-muted-foreground">No items yet. Click Edit list to add some.</div>}
                       {travel && group.items.length > 0 && (
                         <div className="flex justify-end gap-1 px-3 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
-                          {TRAVEL_TICKS.map((tick) => <span key={tick.key} className="w-20 whitespace-nowrap text-center">{tick.label}</span>)}
+                          {TRAVEL_TICKS.map((tick) => (
+                            <span key={tick.key} className={`w-20 whitespace-nowrap text-center ${tick.key === step.key ? 'text-primary' : ''}`}
+                              title={tick.key === step.key ? 'The step of the trip the list is at now' : undefined}>{tick.label}</span>
+                          ))}
                         </div>
                       )}
                       {group.items.map((item) => {
-                        const isDone = itemDone(item, travel);
+                        const isDone = itemDone(item, list);
                         const body = (
                           <div className="min-w-0 flex-1">
                             <span className={`text-sm transition-all ${isDone ? 'text-foreground' : 'text-muted-foreground'}`}>{item.text}</span>
