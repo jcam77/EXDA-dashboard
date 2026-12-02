@@ -310,6 +310,18 @@ Relevant files:
 
 If Ollama is not installed, the rest of the app can still run, but AI features will be limited.
 
+**Cloud models and models on this computer.** AiRA lists only the models
+installed in Ollama, those that run **on this computer** first (marked
+"this computer"), then cloud models (marked "cloud"; names ending in `cloud`).
+
+- Cloud models (the usual setup, e.g. `gpt-oss:20b-cloud`) run on Ollama's
+  servers: sign in once with `ollama signin`, add the model with
+  `ollama pull gpt-oss:20b-cloud`. Each computer uses the allowance of the
+  account it is signed in with; when it is used up, AiRA shows *Cloud limit*.
+  What AiRA sends leaves the computer.
+- A model on this computer (e.g. `ollama pull qwen3:8b`) needs no account or
+  allowance and keeps everything local, but is slower.
+
 For typical user installs (EXDA and Ollama on the same machine), AiRA uses:
 
 - `http://localhost:11434`

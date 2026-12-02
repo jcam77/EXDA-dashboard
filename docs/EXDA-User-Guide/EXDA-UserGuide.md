@@ -29,6 +29,7 @@ player.
 14. [Report](#14-report)
 15. [How EXDA protects your data](#15-how-exda-protects-your-data)
 16. [Troubleshooting](#16-troubleshooting)
+17. [AiRA on your computer (optional)](#17-aira-on-your-computer-optional)
 
 ---
 
@@ -702,4 +703,48 @@ exported from their own tabs.
 | *“Some project files cannot be read”* when opening a project | A file is damaged or incomplete (for example half copied from a shared or cloud folder). EXDA does not save over it. Restore it from the project's `History/` folder or a backup, then open the project again. |
 | *“Not an EXDA project yet”* when opening a folder           | You opened a folder without project folders (for example a folder that only groups projects). Click **Cancel** and open one of the projects inside it, or **Create project folders** if it really is a new project.                                                                                  |
 | A project is missing from the Projects page                     | Check that it is inside your projects folder (at most three folder levels deep) and contains `exda-project.json` or a `Plan/` folder with an experiment plan.                                                                                                                                                |
+| AiRA shows **Cloud Limit** or *“Ollama cloud limit reached”* | The selected model runs on Ollama's servers and the Ollama account has no cloud allowance left. Choose a model marked *(this computer)*, or install one (see [section 17](#17-aira-on-your-computer-optional)). |
 | The first start stops with a message about Node.js or Python    | Install the program it names (or accept the offer to install it), then double-click EXDA again.                                                                                                                                                                                                                  |
+
+---
+
+## 17. AiRA on your computer (optional)
+
+AiRA, the research assistant, is not part of MVP mode: it appears with MVP mode
+off. Everything else in EXDA works without it. AiRA uses **Ollama**, a free
+program that connects to language models. EXDA does not install Ollama; set it up
+once on each computer where you want to use AiRA (Windows, macOS or Linux).
+
+1. Download and install Ollama from **ollama.com** (Download).
+2. **Sign in to your Ollama account** on that computer: in the Ollama app, or in a
+   terminal (Windows: *Command Prompt* or *PowerShell*):
+
+   ```text
+   ollama signin
+   ```
+
+3. Add the cloud model once (this downloads only a small reference, not the model):
+
+   ```text
+   ollama pull gpt-oss:20b-cloud
+   ```
+
+4. Start EXDA, open **AiRA** and press the refresh button next to **Model**. EXDA
+   finds Ollama on the same computer by itself. Cloud models are marked
+   *(cloud)* and show an orange **Cloud model** badge.
+
+Good to know about cloud models:
+
+- They run on Ollama's servers, so each computer must stay signed in, and each
+  person uses the cloud allowance of the account they signed in with.
+- When that allowance is used up, AiRA shows **Cloud Limit** with the reason.
+  Wait for the allowance to renew, add credits on ollama.com, or use a model on
+  your computer (below).
+- Your question and the project details AiRA sends with it go to Ollama's servers.
+  Check with your project lead before using AiRA with data that is not public.
+
+**Alternative: a model on your computer.** `ollama pull qwen3:8b` (about 5 GB,
+16 GB of memory) or `ollama pull gpt-oss:20b` (about 14 GB, 32 GB of memory)
+installs a model that runs on the computer itself: no login, no allowance, and
+nothing leaves the computer, but answers are slower. AiRA lists such models first,
+marked *(this computer)*, with a green **On this computer** badge.
