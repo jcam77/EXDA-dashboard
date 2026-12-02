@@ -45,9 +45,6 @@ MULTICHANNEL_WAVEFORM_SIGNAL = "\n".join(
     ]
 )
 
-EXPERIMENTAL_SIGNAL_PATH = (
-    REPO_ROOT / "Projects" / "VH2D-Project" / "Raw_Data" / "expData" / "FMG" / "Pressure" / "Experimental_Data_001.csv"
-)
 VERIFICATION_CLEAN_FIXTURE = REPO_ROOT / "backend" / "tests" / "reference_data" / "experimental_data_001_clean.csv"
 VERIFICATION_NOISY_FIXTURE = REPO_ROOT / "backend" / "tests" / "reference_data" / "experimental_data_001_noisy.csv"
 
@@ -245,10 +242,12 @@ class CalculationReferenceTests(unittest.TestCase):
         """Validate that low-pass filtering pulls noisy data back toward a known reference trace."""
         if pressure_analysis.signal is None:
             self.skipTest("scipy unavailable; Butterworth filtering cannot be validated.")
-        if not EXPERIMENTAL_SIGNAL_PATH.exists():
-            self.skipTest(f"reference file missing: {EXPERIMENTAL_SIGNAL_PATH}")
+        # The clean fixture is the measured pressure trace (Experimental_Data_001,
+        # time and pressure to 12 significant digits), kept in the repository so
+        # this test always runs; a missing fixture is a failure, not a skip.
+        self.assertTrue(VERIFICATION_CLEAN_FIXTURE.exists(), f"fixture missing: {VERIFICATION_CLEAN_FIXTURE}")
 
-        data = np.loadtxt(EXPERIMENTAL_SIGNAL_PATH, delimiter=",")
+        data = np.loadtxt(VERIFICATION_CLEAN_FIXTURE, delimiter=",")
         t_raw = data[:, 0]
         y_raw = data[:, 1]
         t, y_ref = pressure_analysis.apply_butterworth(t_raw, y_raw, cutoff_hz=20.0, order=4)

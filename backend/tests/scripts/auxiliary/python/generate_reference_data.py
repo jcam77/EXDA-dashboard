@@ -11,9 +11,8 @@ import numpy as np
 
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
-DEFAULT_INPUT = (
-    REPO_ROOT / "Projects" / "VH2D-Project" / "Raw_Data" / "expData" / "FMG" / "Pressure" / "Experimental_Data_001.csv"
-)
+# The source trace is project data, which lives outside the app folder, so its
+# path must be given (--input). The fixtures it produced are in reference_data/.
 DEFAULT_OUTDIR = REPO_ROOT / "backend" / "tests" / "reference_data"
 
 
@@ -32,7 +31,7 @@ def build_noisy_signal(t: np.ndarray, y: np.ndarray, seed: int, freqs_hz: list[f
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT, help="Path to source CSV (time,pressure).")
+    parser.add_argument("--input", type=Path, required=True, help="Path to source CSV (time,pressure).")
     parser.add_argument("--outdir", type=Path, default=DEFAULT_OUTDIR, help="Output directory for generated reference data.")
     parser.add_argument("--seed", type=int, default=20260218, help="Random seed for deterministic noise.")
     parser.add_argument(

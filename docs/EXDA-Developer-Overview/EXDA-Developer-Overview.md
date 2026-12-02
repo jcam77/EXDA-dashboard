@@ -464,7 +464,7 @@ tolerance; **T** unit-tested (behaviour, not independent values);
 | C2 | Calibration (dosage) correction | [gasMixing.js:195](../../frontend/src/utils/gasMixing.js#L195) (browser) | T (vitest) |
 | C3 | Gas/plan record consistency checks | [gas_mixing_checks.py:94](../../backend/modules/gas_mixing_checks.py#L94) | T |
 | C4 | Pressure units, gauge/absolute, baseline | [pressure_analysis.py:264–362](../../backend/modules/pressure_analysis.py#L298) | T |
-| C5 | Butterworth zero-phase filter (+ resampling) | [pressure_analysis.py:119](../../backend/modules/pressure_analysis.py#L119) | T; vs Octave on one fixture (manual) |
+| C5 | Butterworth zero-phase filter (+ resampling) | [pressure_analysis.py:119](../../backend/modules/pressure_analysis.py#L119) | T (noise removal on the fixture); vs Octave on one fixture (manual) |
 | C6 | pMax, tMax, impulse | [pressure_analysis.py:211](../../backend/modules/pressure_analysis.py#L211) | T (analytic triangle); vs Octave (manual) |
 | C7 | Vent opening time | [pressure_analysis.py:555](../../backend/modules/pressure_analysis.py#L555) | – |
 | C8 | EWT modes, energies, cutoff suggestion | [ewt_analysis.py:119](../../backend/modules/ewt_analysis.py#L119) | shape only; **disagrees** with Octave |
@@ -800,7 +800,7 @@ right after this review (section 6), followed by F19 (assumed units shown).
 
 | Suite | Files | Tests | Notes |
 | --- | --- | ---: | --- |
-| Backend unittest | 26 in [backend/tests/](../../backend/tests) | 244 | 5 skipped: need week-27 data or the removed `Projects/VH2D-Project` file |
+| Backend unittest | 26 in [backend/tests/](../../backend/tests) | 244 | 4 skipped: need week-27 campaign data (not in the repository) |
 | Frontend vitest | 22 in [frontend/tests/](../../frontend/tests) | 119 | Gas-mixing logic, technical skills list, Windows paths, units (incl. trigger detection), peak formatting, capabilities cloud, picker start folder, run data files, mappings, versions, formatting, path crumbs, Project Description, Project Team |
 | End-to-end | 2 in [tests/e2e/](../../tests/e2e) | 19 | Playwright; start their own app on 5055/5175 with a temporary projects folder (a running EXDA is not used); need Playwright's Chromium (`npx playwright install chromium`) |
 | Guide media | [docs/EXDA-User-Guide/tools/](../EXDA-User-Guide/tools) | – | Not a test, but it clicks through every MVP tab on synthetic data, so a broken flow shows up when the media are regenerated |
@@ -832,10 +832,12 @@ right after this review (section 6), followed by F19 (assumed units shown).
   results stored once** at fixed settings (20 Hz, order 4, 5%). Changing the
   settings on the page compares different things, and there is no pass/fail
   tolerance.
-- **The Butterworth reference test is skipped**, because it reads
-  `Projects/VH2D-Project/...`, which no longer exists
-  ([test_calculations_reference.py:48](../../backend/tests/test_calculations_reference.py#L48)).
-  The same signal is already a fixture (`reference_data/experimental_data_001_clean.csv`).
+- **The Butterworth reference test runs again** (after 6.1.0). It read
+  `Projects/VH2D-Project/...`, which no longer exists, so it was skipped; it
+  now reads the same trace from the fixture
+  `reference_data/experimental_data_001_clean.csv`, and a missing fixture is
+  a failure, not a skip. It checks that the 20 Hz filter removes added
+  35/70/120 Hz noise (error 0.24 of the unfiltered error; limit 0.5).
 - **The fixture is coarse** (348 samples, about 794 Hz): too few to test
   filters near real DAQ rates (tens of kHz) or decimation effects.
 - **Untested:** vent time (C7), flame speed (C9), the ppm conversion (C11),
@@ -897,9 +899,9 @@ scripts take units explicitly instead of guessing.
 ### 9.4 Order of work
 
 1. Done after 6.1.0: F1, F4, F5, F10 and the audit items F17–F19.
-2. Point the skipped Butterworth test at the existing fixture; remove the
-   magnitude guess from both comparison scripts; turn the stored Octave CSVs
-   into automated tolerance tests (§9.2).
+2. Remove the magnitude guess from both comparison scripts; turn the stored
+   Octave CSVs into automated tolerance tests (§9.2). (The skipped
+   Butterworth test was pointed at its fixture after 6.1.0.)
 3. Add L1 analytic tests for impulse (incl. window-start sensitivity, F3) and
    the filter gain at the cutoff.
 4. Decide the impulse start definition (F3) and the EWT input path (F2, F4);

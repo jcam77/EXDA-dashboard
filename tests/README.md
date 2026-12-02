@@ -9,8 +9,8 @@ running EXDA.
 | Command | Runs | Count |
 | --- | --- | ---: |
 | `npm run test:all` (also `npm test`) | Full backend suite, frontend unit tests, end-to-end tests | 244 + 119 + 19 |
-| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 244 (5 skipped) |
-| `npm run test:backend` | Only the calculation reference tests (quick check) | 8 (1 skipped) |
+| `npm run test:backend:all` | Every backend test (`unittest discover -s backend/tests`) | 244 (4 skipped) |
+| `npm run test:backend` | Only the calculation reference tests (quick check) | 8 |
 | `npm run test:frontend` | Frontend unit tests (vitest) | 119 |
 | `npm run test:e2e` | End-to-end tests (Playwright) | 19 |
 | `npm run lint` | ESLint on the frontend | – |
@@ -20,9 +20,12 @@ Counts as of December 2026. Run the tests and lint before calling a change
 done. `test:all` ran only the 8 calculation reference tests of the backend
 until December 2026; it now runs the full backend suite.
 
-**Skipped tests** need data that is not in the repository (week-27 campaign
-files, or a reference file that used to live in the app folder). They are
-skipped, not failed, when that data is missing.
+**Skipped tests** (4) need week-27 campaign files, which are not in the
+repository: the gas-mixing consistency report, the H2S logs, the DAQ-1 file at
+full resolution and the ignition-time candidates. They are skipped, not
+failed, when that data is missing. Test data that belongs to the tests (for
+example the pressure trace in `backend/tests/reference_data/`) is in the
+repository, so those tests always run.
 
 **End-to-end tests** start their own backend (port 5055) and frontend (5175)
 with a temporary projects folder (`playwright.config.ts`); a running EXDA on
@@ -33,7 +36,7 @@ Output goes to `test-report-results/`.
 
 | File | Tests | What it checks |
 | --- | ---: | --- |
-| `test_calculations_reference.py` | 8 | Pressure metrics (pMax, tMax, impulse) at several cutoffs, API results equal module results, plot interpolation is display only, EWT result shape, waveform parsing |
+| `test_calculations_reference.py` | 8 | Pressure metrics (pMax, tMax, impulse) at several cutoffs, the 20 Hz Butterworth filter removes added 35/70/120 Hz noise from a measured trace, API results equal module results, plot interpolation is display only, EWT result shape, waveform parsing |
 | `test_pressure_processing.py` | 13 | Pressure analysis at full resolution, explicit units (file header wins), absolute/gauge with the run's P0, baseline, recorded processing |
 | `test_signal_reduction.py` | 18 | Plot reduction keeps every peak and clipping (min/max envelope), true sample count and rate; TPC5 files without timing or scaling attributes are refused; where each channel unit comes from |
 | `test_ewt_full_resolution.py` | 7 | EWT reads the file at full resolution, filtered decimation (no folded frequencies), unit from the file, time window; a failing second EWT pass gives a warning, not a crash |
