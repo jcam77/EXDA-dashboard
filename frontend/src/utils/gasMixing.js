@@ -285,3 +285,50 @@ export const fillTimeFields = (results) => {
     fillTimeAppliedOnMfc: applied ? 'corrected' : 'estimated',
   };
 };
+
+// ---- Chamber geometry and volume corrections (finding F17) ----
+// Never prefilled with assumed values: a saved record shows its own values
+// (missing ones stay empty); a new record copies them from the project's most
+// recently saved record that has all of them, and says so; with no earlier
+// record the fields stay empty and the "required" check stops the calculation.
+export const GEOMETRY_FIELDS = ['lM', 'wM', 'hM', 'volPipesM3', 'hotwireAssemblyM3', 'weldedPartsM3', 'boltsM3'];
+
+const isBlank = (value) => value === undefined || value === null || String(value).trim() === '';
+
+const geometryOf = (record) => Object.fromEntries(
+  GEOMETRY_FIELDS.map((key) => [key, isBlank(record?.[key]) ? '' : String(record[key]).trim()]),
+);
+
+// The most recently saved record (updatedAt, then list order) with every geometry value.
+export const latestGeometryRecord = (records = []) => {
+  let best = null;
+  let bestStamp = '';
+  (Array.isArray(records) ? records : []).forEach((record) => {
+    if (!record || GEOMETRY_FIELDS.some((key) => isBlank(record[key]))) return;
+    const stamp = String(record.updatedAt || '');
+    if (!best || stamp >= bestStamp) {
+      best = record;
+      bestStamp = stamp;
+    }
+  });
+  return best;
+};
+
+// { values, source }: source.kind is 'record' (the run's own record),
+// 'copied' (from source.runName / source.group, saved source.savedAt) or 'none'.
+export const geometryForDraft = (savedRecord, records = []) => {
+  if (savedRecord) return { values: geometryOf(savedRecord), source: { kind: 'record' } };
+  const previous = latestGeometryRecord(records);
+  if (previous) {
+    return {
+      values: geometryOf(previous),
+      source: {
+        kind: 'copied',
+        runName: String(previous.runName || ''),
+        group: String(previous.group || ''),
+        savedAt: String(previous.updatedAt || ''),
+      },
+    };
+  }
+  return { values: geometryOf(null), source: { kind: 'none' } };
+};

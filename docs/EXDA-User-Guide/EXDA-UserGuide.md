@@ -507,13 +507,16 @@ In **Gas Mixing**:
 3. Click **Calculate**.
 4. Click **Save Run**.
 
-> **Check the chamber values of a new run.** For a run without a saved record, the
-> chamber dimensions start at 0.9 × 0.9 × 0.9 m and the volume corrections
-> (pipes, hotwire assembly, welded parts, bolts) at 0. Enter your chamber's
-> values, in particular the **pipes volume**: a wrong volume gives a wrong H2
-> mass and injection time without any warning. Also check the **MFC standard
-> conditions** (shown under *Standards & constants*, default 25 °C / 101 325 Pa)
-> against the calibration of your MFC.
+> **Check the chamber values of a new run.** For a run without a saved record,
+> the chamber dimensions and the volume corrections (pipes, hotwire assembly,
+> welded parts, bolts) are copied from the last saved record of the project, and
+> a note names that run: check that they are still right, in particular the
+> **pipes volume**, as a wrong volume gives a wrong H2 mass and injection time.
+> In a project without gas records these fields are empty: enter your chamber's
+> values (0 where there is none); EXDA does not assume them and does not
+> calculate without them. Also check the **MFC standard conditions** (shown under
+> *Standards & constants*, default 25 °C / 101 325 Pa) against the calibration of
+> your MFC.
 
 If you change an input after calculating, the result is marked **STALE** and
 cannot be saved until you calculate again, so a saved record always matches its
@@ -687,6 +690,9 @@ exported from their own tabs.
 | Peak values cleared                                             | The range or the ticked channels changed; click **Calculate peaks** again.                                                                                                                                                                                                                                 |
 | H2S file: *“contains 2 recordings; choose one”*             | Choose the recording in **Recording in this file**.                                                                                                                                                                                                                                                        |
 | A file does not appear in Import Data                           | Check that it is inside `Raw_Data/<run>/` and has a supported type: csv, txt, dat, asc, mf4, tpc5.                                                                                                                                                                                                             |
+| TPC5 file: *“… has no valid sampleRateHertz …”* (or another attribute) | The file lacks the sample rate, the scaling or the trigger position of a channel. EXDA does not guess them, as a wrong value would give wrong times or pressures. Export the file again from the DAQ software. |
+| TPC5 file: *“… channels … have different sample rates …”* | The channels cannot share one time axis in the preview. Read them one at a time in the peak table of **Raw Data Screening — Pressure**. |
+| *“Some project files cannot be read”* when opening a project | A file is damaged or incomplete (for example half copied from a shared or cloud folder). EXDA does not save over it. Restore it from the project's `History/` folder or a backup, then open the project again. |
 | *“Not an EXDA project yet”* when opening a folder           | You opened a folder without project folders (for example a folder that only groups projects). Click **Cancel** and open one of the projects inside it, or **Create project folders** if it really is a new project.                                                                                  |
 | A project is missing from the Projects page                     | Check that it is inside your projects folder (at most three folder levels deep) and contains `exda-project.json` or a `Plan/` folder with an experiment plan.                                                                                                                                                |
 | The first start stops with a message about Node.js or Python    | Install the program it names (or accept the offer to install it), then double-click EXDA again.                                                                                                                                                                                                                  |

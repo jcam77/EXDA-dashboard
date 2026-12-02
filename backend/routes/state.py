@@ -535,8 +535,8 @@ def _inspect_tpc5_file_structure(target):
     sample_count = int(np.asarray(ref_values).size)
     sample_idx = np.arange(sample_count, dtype=np.int64)
     t_ref = (
-        sample_idx.astype(float) - float(ref.get("trigger_sample") or 0.0)
-    ) / float(ref.get("sample_rate") or 1.0) + float(ref.get("trigger_time") or 0.0)
+        sample_idx.astype(float) - float(ref["trigger_sample"])
+    ) / float(ref["sample_rate"]) + float(ref["trigger_time"])  # validated by tpc5_parser (F18)
 
     channel_summaries = []
     preview_vectors = []
@@ -551,9 +551,9 @@ def _inspect_tpc5_file_structure(target):
                 "index": int(idx),
                 "name": str(channel.get("name") or f"Channel {idx + 1}"),
                 "samples": int(values.size),
-                "sampleRateHz": float(channel.get("sample_rate") or 0.0),
-                "triggerSample": int(channel.get("trigger_sample") or 0),
-                "triggerTimeSeconds": float(channel.get("trigger_time") or 0.0),
+                "sampleRateHz": float(channel["sample_rate"]),
+                "triggerSample": int(channel["trigger_sample"]),
+                "triggerTimeSeconds": float(channel["trigger_time"]),
                 "stats": _safe_stats(values),
             }
         )
@@ -3400,11 +3400,12 @@ def _run_time_candidates(run_dir, project_root):
                         if entries:
                             block = entries[0]["block"]
                             start = daq_reader._decode(block.attrs.get("startTime", "")) if "startTime" in block.attrs else ""
-                            fs = daq_reader._attr_float(block.attrs, "sampleRateHertz", float("nan"))
-                            trig = daq_reader._attr_float(block.attrs, "triggerSample", float("nan"))
+                            fs = tpc5_parser._required_float(block.attrs, "sampleRateHertz")
+                            trig = tpc5_parser._required_float(block.attrs, "triggerSample")
                             if start:
+                                # Shown only when both are in the file (nothing assumed).
                                 offset = f" Trigger sample {int(trig)} at fs {fs:g} Hz = {trig / fs:.6f} s after this." \
-                                    if np.isfinite(fs) and fs > 0 and np.isfinite(trig) else ""
+                                    if fs is not None and fs > 0 and trig is not None else ""
                                 add("TPC5 block startTime", path, start, "as stored in the file (offset included)",
                                     "Acquisition start as stored by the DAQ. The same value can appear for "
                                     "several runs of one session, so check it." + offset)

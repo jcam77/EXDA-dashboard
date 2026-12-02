@@ -18,6 +18,7 @@ import {
   fillTimeFields,
   findInputMismatches,
   fromPa,
+  geometryForDraft,
   STANDARD_T_C,
   kelvinToCelsiusString,
   normalizeDosageModel,
@@ -163,13 +164,14 @@ const GasMixingPage = ({ projectPath, experiments = [], readOnly = false }) => {
     pChamberPa: '',
     tChamberC: '',
     mfcFlowSlpm: '',
-    lM: '0.9',
-    wM: '0.9',
-    hM: '0.9',
-    volPipesM3: '0',
-    hotwireAssemblyM3: '0',
-    weldedPartsM3: '0',
-    boltsM3: '0',
+    // Chamber geometry and volume corrections: never assumed (F17), see geometryForDraft.
+    lM: '',
+    wM: '',
+    hM: '',
+    volPipesM3: '',
+    hotwireAssemblyM3: '',
+    weldedPartsM3: '',
+    boltsM3: '',
     tStdC: STANDARD_T_C,
     pStdPa: '101325',
     ru: '8.314462618',
@@ -177,6 +179,8 @@ const GasMixingPage = ({ projectPath, experiments = [], readOnly = false }) => {
     notes: '',
   });
   const [baseResults, setBaseResults] = useState(null);
+  // Where the geometry shown came from: { kind: 'record' | 'copied' | 'none', runName, savedAt }.
+  const [geometrySource, setGeometrySource] = useState({ kind: 'none' });
   // 'record': results loaded from a saved record; 'calculation': from Calculate.
   const [resultsSource, setResultsSource] = useState(null);
   // Pressure is entered in an explicitly chosen unit; draft.pChamberPa is always Pa.
@@ -343,6 +347,8 @@ const GasMixingPage = ({ projectPath, experiments = [], readOnly = false }) => {
     const fallbackTarget = String(pickMetaValue(meta, ['h2', 'H2', 'h2Vol', 'h2_vol', 'h2Percent', 'h2_percent'])).trim();
     const fallbackPressurePa = planP0ToPa(pickMetaValue(meta, ['p0', 'P0', 'p_0']));
     const fromRecord = currentSavedRecord || {};
+    const geometry = geometryForDraft(currentSavedRecord, records);
+    setGeometrySource(geometry.source);
     const initialPressurePa = String(fromRecord?.pChamberPa ?? fallbackPressurePa ?? '');
 
     setPressureUnit('Pa');
@@ -357,13 +363,7 @@ const GasMixingPage = ({ projectPath, experiments = [], readOnly = false }) => {
         kelvinToCelsiusString(fromRecord?.tChamberK),
       )),
       mfcFlowSlpm: String(fromRecord?.mfcFlowSlpm ?? ''),
-      lM: String(fromRecord?.lM ?? '0.9'),
-      wM: String(fromRecord?.wM ?? '0.9'),
-      hM: String(fromRecord?.hM ?? '0.9'),
-      volPipesM3: String(fromRecord?.volPipesM3 ?? '0'),
-      hotwireAssemblyM3: String(fromRecord?.hotwireAssemblyM3 ?? '0'),
-      weldedPartsM3: String(fromRecord?.weldedPartsM3 ?? '0'),
-      boltsM3: String(fromRecord?.boltsM3 ?? '0'),
+      ...geometry.values,
       tStdC: String(firstNonBlank(
         fromRecord?.tStdC,
         kelvinToCelsiusString(fromRecord?.tStdK),
@@ -377,7 +377,8 @@ const GasMixingPage = ({ projectPath, experiments = [], readOnly = false }) => {
     });
     setBaseResults(fromRecord?.results || null);
     setResultsSource(fromRecord?.results ? 'record' : null);
-  }, [selectedExperiment, currentSavedRecord]);
+    // records: a run chosen before the records loaded still gets the copied geometry.
+  }, [selectedExperiment, currentSavedRecord, records]);
 
   const calculateInBackend = async () => {
     if (!selectedGroup || !selectedRunName) {
@@ -883,6 +884,19 @@ const GasMixingPage = ({ projectPath, experiments = [], readOnly = false }) => {
 
             <div className="rounded-lg border border-sidebar-border/70 bg-background/30 p-3 xl:col-span-5">
               <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary">Chamber Geometry</p>
+              {geometrySource.kind === 'copied' && (
+                <p className="mb-2 text-[11px] text-warning" data-testid="geometry-source">
+                  Chamber size and volume corrections copied from {geometrySource.runName || 'the last saved record'}
+                  {geometrySource.savedAt ? ` (saved ${String(geometrySource.savedAt).slice(0, 10)})` : ''}.
+                  Check that they are still right for this run before you calculate.
+                </p>
+              )}
+              {geometrySource.kind === 'none' && (
+                <p className="mb-2 text-[11px] text-warning" data-testid="geometry-source">
+                  No earlier gas record in this project: enter the chamber size and the volume corrections
+                  (0 where there is none). EXDA does not assume them.
+                </p>
+              )}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="text-xs">
                   <span className="mb-1 block font-semibold text-muted-foreground">Length L (m)</span>

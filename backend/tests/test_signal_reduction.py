@@ -17,7 +17,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app import app as flask_app  # noqa: E402
-from modules import signal_reduction, tpc5_parser  # noqa: E402
+from modules import daq_reader, signal_reduction, tpc5_parser  # noqa: E402
 
 FS = 1_000_000.0  # 1 MHz, like DAQ-1
 
@@ -175,6 +175,78 @@ class Tpc5ReaderTests(unittest.TestCase):
         self.assertEqual(info["returnedRows"], 1_000_000)
         self.assertEqual(info["reduction"], "none")
         self.assertEqual(len(content.splitlines()) - 1, 1_000_000)
+
+
+@unittest.skipIf(tpc5_parser.h5py is None, "h5py not installed")
+class Tpc5MissingAttributeTests(unittest.TestCase):
+    """F18: timing and scaling come only from the file; nothing is assumed."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="exda_tpc5_attrs_"))
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def make(self, drop=(), change=None, second_rate=None):
+        path = self.dir / f"run{len(list(self.dir.iterdir()))}.tpc5"
+        with tpc5_parser.h5py.File(path, "w") as handle:
+            for index, rate in enumerate([1000.0] + ([second_rate] if second_rate else []), start=1):
+                channel = handle.create_group(f"measurements/00000001/channels/0000000{index}")
+                attrs = {"name": f"P{index}", "physicalUnit": "bar", "binToVoltFactor": 0.001,
+                         "binToVoltConstant": 0.0, "voltToPhysicalFactor": 0.25, "voltToPhysicalConstant": 0.0}
+                block_attrs = {"sampleRateHertz": rate, "triggerSample": 100, "triggerTimeSeconds": 0.0}
+                for key, value in (change or {}).items():
+                    (block_attrs if key in block_attrs else attrs)[key] = value
+                for key, value in attrs.items():
+                    if key not in drop:
+                        channel.attrs[key] = value
+                block = channel.create_group("blocks/00000001")
+                for key, value in block_attrs.items():
+                    if key not in drop:
+                        block.attrs[key] = value
+                block.create_dataset("raw", data=np.arange(1000, dtype=np.int16))
+        return path
+
+    def assert_refused(self, path, *words):
+        content, err = tpc5_parser.tpc5_to_content(str(path))
+        self.assertIsNone(content)
+        for word in words:
+            self.assertIn(word, err)
+        with self.assertRaises(daq_reader.DaqReadError) as caught:
+            daq_reader.read_channel(str(path), 0)
+        for word in words:
+            self.assertIn(word, str(caught.exception))
+
+    def test_complete_file_is_read(self):
+        content, err = tpc5_parser.tpc5_to_content(str(self.make()), max_samples=0)
+        self.assertIsNone(err)
+        first = content.splitlines()[1].split(",")
+        self.assertAlmostEqual(float(first[0]), -0.1)  # (0 - 100) / 1000 Hz
+        t, y, info = daq_reader.read_channel(str(self.make()), 0)
+        self.assertEqual(info["fsHz"], 1000.0)
+        self.assertAlmostEqual(y[4], 4 * 0.001 * 0.25)
+
+    def test_missing_sample_rate_is_refused_not_1_hz(self):
+        self.assert_refused(self.make(drop=("sampleRateHertz",)), "sampleRateHertz (missing)", "does not assume")
+
+    def test_zero_or_negative_sample_rate_is_refused(self):
+        self.assert_refused(self.make(change={"sampleRateHertz": 0.0}), "sampleRateHertz (= 0)")
+        self.assert_refused(self.make(change={"sampleRateHertz": -5.0}), "sampleRateHertz (= -5)")
+
+    def test_missing_scaling_or_trigger_is_refused_not_factor_1(self):
+        self.assert_refused(self.make(drop=("binToVoltFactor",)), "binToVoltFactor (missing)")
+        self.assert_refused(self.make(drop=("voltToPhysicalConstant",)), "voltToPhysicalConstant (missing)")
+        self.assert_refused(self.make(drop=("triggerSample",)), "triggerSample (missing)")
+        self.assert_refused(self.make(change={"voltToPhysicalFactor": "abc"}), "voltToPhysicalFactor (not a number)")
+
+    def test_channels_with_different_rates_are_not_put_on_one_time_axis(self):
+        path = self.make(second_rate=500.0)
+        content, err = tpc5_parser.tpc5_to_content(str(path))
+        self.assertIsNone(content)
+        self.assertIn("different sample rates", err)
+        self.assertIn("P2 [bar]: 500 Hz", err)
+        # The full-resolution reader reads each channel with its own rate.
+        self.assertEqual(daq_reader.read_channel(str(path), 1)[2]["fsHz"], 500.0)
 
 
 if __name__ == "__main__":

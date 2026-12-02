@@ -15,7 +15,7 @@ import os
 
 import numpy as np
 
-from modules import data_parser
+from modules import data_parser, tpc5_parser
 
 try:
     import h5py
@@ -38,16 +38,6 @@ def _decode(value):
     return str(value)
 
 
-def _attr_float(attrs, key, default):
-    value = attrs.get(key, default)
-    if isinstance(value, np.ndarray):
-        if value.size == 0:
-            return default
-        value = value.reshape(-1)[0]
-    try:
-        return float(value)
-    except Exception:
-        return default
 
 
 def _tpc5_channel_entries(handle):
@@ -97,13 +87,16 @@ def _read_tpc5(path, channel_index):
         entry = entries[channel_index]
         channel, block = entry["channel"], entry["block"]
         raw = np.asarray(block["raw"][()]).reshape(-1).astype(float)
-        fs = _attr_float(block.attrs, "sampleRateHertz", float("nan"))
-        if not np.isfinite(fs) or fs <= 0:
-            raise DaqReadError("TPC5 block has no valid sampleRateHertz.")
-        trigger_sample = int(_attr_float(block.attrs, "triggerSample", 0.0))
-        trigger_time = _attr_float(block.attrs, "triggerTimeSeconds", 0.0)
-        volts = raw * _attr_float(channel.attrs, "binToVoltFactor", 1.0) + _attr_float(channel.attrs, "binToVoltConstant", 0.0)
-        values = volts * _attr_float(channel.attrs, "voltToPhysicalFactor", 1.0) + _attr_float(channel.attrs, "voltToPhysicalConstant", 0.0)
+        # Timing and scaling only from the file: nothing is assumed (F18).
+        try:
+            scale = tpc5_parser.timing_and_scaling(channel, block, entry["label"])
+        except tpc5_parser.Tpc5AttributeError as exc:
+            raise DaqReadError(str(exc)) from exc
+        fs = scale["sample_rate"]
+        trigger_sample = scale["trigger_sample"]
+        trigger_time = scale["trigger_time"]
+        volts = raw * scale["bin_to_volt_factor"] + scale["bin_to_volt_constant"]
+        values = volts * scale["volt_to_phys_factor"] + scale["volt_to_phys_constant"]
         t = (np.arange(raw.size, dtype=float) - trigger_sample) / fs + trigger_time
         start_time = _decode(block.attrs.get("startTime", "")) if "startTime" in block.attrs else ""
         info = {

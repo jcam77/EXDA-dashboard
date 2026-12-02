@@ -6,6 +6,9 @@ import {
   fillTimeFields,
   findInputMismatches,
   fromPa,
+  GEOMETRY_FIELDS,
+  geometryForDraft,
+  latestGeometryRecord,
   planP0ToPa,
   pressureRangeWarning,
   recordDosageModel,
@@ -174,5 +177,37 @@ describe('standard temperature constant (regression)', () => {
     expect(inputs.T_std_K).toBeCloseTo(298.15, 9);
     expect(findInputMismatches(draft, { inputs })).toEqual([]);
     expect(findInputMismatches({ ...draft, tStdC: '' }, { inputs }).map((m) => m.key)).toEqual(['T_std_K']);
+  });
+});
+
+describe('chamber geometry is never assumed (F17)', () => {
+  const geometry = (pipes) => ({
+    lM: '0.9', wM: '0.9', hM: '0.9', volPipesM3: pipes, hotwireAssemblyM3: '0', weldedPartsM3: '0', boltsM3: '0',
+  });
+  const records = [
+    { group: 'G01', runName: 'R-01', updatedAt: '2026-05-27T11:51:19Z', ...geometry('0.06708') },
+    { group: 'G01', runName: 'R-02', updatedAt: '2026-05-27T14:30:34Z', ...geometry('0.0708') },
+    { group: 'G01', runName: 'R-03', updatedAt: '2026-05-28T09:00:00Z', ...geometry(''), lM: '1.2' }, // incomplete
+  ];
+
+  it('starts empty in a project without gas records (no 0.9 m, no 0)', () => {
+    const { values, source } = geometryForDraft(null, []);
+    expect(source.kind).toBe('none');
+    GEOMETRY_FIELDS.forEach((key) => expect(values[key]).toBe(''));
+  });
+
+  it('copies from the most recently saved complete record and names it', () => {
+    const { values, source } = geometryForDraft(null, records);
+    expect(source).toEqual({ kind: 'copied', runName: 'R-02', group: 'G01', savedAt: '2026-05-27T14:30:34Z' });
+    expect(values.volPipesM3).toBe('0.0708');
+    expect(latestGeometryRecord(records).runName).toBe('R-02');
+  });
+
+  it("shows a saved record's own values and leaves its missing ones empty", () => {
+    const { values, source } = geometryForDraft(records[2], records);
+    expect(source.kind).toBe('record');
+    expect(values.lM).toBe('1.2');
+    expect(values.volPipesM3).toBe('');
+    expect(values.wM).toBe('0.9');
   });
 });

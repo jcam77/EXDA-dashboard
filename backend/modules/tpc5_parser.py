@@ -21,16 +21,68 @@ def _decode_text(value):
     return str(value)
 
 
-def _as_scalar(attrs, key, default):
-    value = attrs.get(key, default)
+
+class Tpc5AttributeError(ValueError):
+    """A channel lacks a timing or scaling attribute; nothing is assumed."""
+
+
+# Attributes that set the time axis (block) and the scaling (channel). EXDA
+# never assumes them (no 1 Hz, no factor 1, no offset 0): a file without them
+# is refused with a message naming what is missing (finding F18).
+REQUIRED_BLOCK_ATTRS = ("sampleRateHertz", "triggerSample", "triggerTimeSeconds")
+REQUIRED_CHANNEL_ATTRS = ("binToVoltFactor", "binToVoltConstant", "voltToPhysicalFactor", "voltToPhysicalConstant")
+_NONZERO = {"sampleRateHertz", "binToVoltFactor", "voltToPhysicalFactor"}
+
+
+def _required_float(attrs, key):
+    """The attribute as a finite float, or None when missing or not a number."""
+    if key not in attrs:
+        return None
+    value = attrs.get(key)
     if isinstance(value, np.ndarray):
         if value.size == 0:
-            return default
+            return None
         value = value.reshape(-1)[0]
     try:
-        return float(value)
+        number = float(value)
     except Exception:
-        return default
+        return None
+    return number if np.isfinite(number) else None
+
+
+def timing_and_scaling(channel, block, label):
+    """Timing and scaling of one channel, read from the file only.
+
+    Returns {sample_rate, trigger_sample, trigger_time, bin_to_volt_factor,
+    bin_to_volt_constant, volt_to_phys_factor, volt_to_phys_constant}.
+    Raises Tpc5AttributeError when one is missing or invalid (the sample rate
+    and both factors must also be non-zero, the sample rate positive).
+    """
+    found, problems = {}, []
+    for attrs, keys in ((block.attrs, REQUIRED_BLOCK_ATTRS), (channel.attrs, REQUIRED_CHANNEL_ATTRS)):
+        for key in keys:
+            value = _required_float(attrs, key)
+            if value is None:
+                problems.append(f"{key} (missing)" if key not in attrs else f"{key} (not a number)")
+            elif key in _NONZERO and (value == 0 or (key == "sampleRateHertz" and value < 0)):
+                problems.append(f"{key} (= {value:g})")
+            else:
+                found[key] = value
+    if problems:
+        raise Tpc5AttributeError(
+            f'TPC5 channel "{label}" has no valid {", ".join(problems)}. These set the time axis and the '
+            "scaling of the data, and EXDA does not assume them, so the file is not read. "
+            "Export the file again from the DAQ software."
+        )
+    return {
+        "sample_rate": found["sampleRateHertz"],
+        "trigger_sample": int(round(found["triggerSample"])),
+        "trigger_time": found["triggerTimeSeconds"],
+        "bin_to_volt_factor": found["binToVoltFactor"],
+        "bin_to_volt_constant": found["binToVoltConstant"],
+        "volt_to_phys_factor": found["voltToPhysicalFactor"],
+        "volt_to_phys_constant": found["voltToPhysicalConstant"],
+    }
 
 
 def _collect_channels(handle):
@@ -62,25 +114,19 @@ def _collect_channels(handle):
             if raw.size == 0:
                 continue
 
-            sample_rate = _as_scalar(block.attrs, "sampleRateHertz", 1.0)
-            if not np.isfinite(sample_rate) or sample_rate <= 0:
-                sample_rate = 1.0
-            trigger_sample = int(_as_scalar(block.attrs, "triggerSample", 0.0))
-            trigger_time = _as_scalar(block.attrs, "triggerTimeSeconds", 0.0)
-
-            bin_to_volt_factor = _as_scalar(channel.attrs, "binToVoltFactor", 1.0)
-            bin_to_volt_constant = _as_scalar(channel.attrs, "binToVoltConstant", 0.0)
-            volt_to_phys_factor = _as_scalar(channel.attrs, "voltToPhysicalFactor", 1.0)
-            volt_to_phys_constant = _as_scalar(channel.attrs, "voltToPhysicalConstant", 0.0)
-
-            values = raw.astype(float)
-            volts = values * bin_to_volt_factor + bin_to_volt_constant
-            physical = volts * volt_to_phys_factor + volt_to_phys_constant
-
             name = _decode_text(channel.attrs.get("name", f"channel_{channel_key}")).strip()
             if not name:
                 name = f"channel_{channel_key}"
             unit = _decode_text(channel.attrs.get("physicalUnit", "")).strip()
+
+            scale = timing_and_scaling(channel, block, name)
+            sample_rate = scale["sample_rate"]
+            trigger_sample = scale["trigger_sample"]
+            trigger_time = scale["trigger_time"]
+
+            values = raw.astype(float)
+            volts = values * scale["bin_to_volt_factor"] + scale["bin_to_volt_constant"]
+            physical = volts * scale["volt_to_phys_factor"] + scale["volt_to_phys_constant"]
 
             channels.append(
                 {
@@ -117,6 +163,8 @@ def tpc5_to_content(
     try:
         with h5py.File(file_path, "r") as handle:
             channels = _collect_channels(handle)
+    except Tpc5AttributeError as exc:
+        return None, str(exc)
     except Exception as exc:
         return None, f"Failed to read TPC5 file: {exc}"
 
@@ -125,6 +173,15 @@ def tpc5_to_content(
 
     if max_channels > 0 and len(channels) > max_channels:
         channels = channels[:max_channels]
+
+    # One time axis for all channels: they must share the sampling and trigger.
+    timing = {(ch["sample_rate"], ch["trigger_sample"], ch["trigger_time"]) for ch in channels}
+    if len(timing) > 1:
+        rates = ", ".join(f'{ch["name"]}: {ch["sample_rate"]:g} Hz' for ch in channels)
+        return None, (
+            "The channels of this TPC5 file have different sample rates or trigger positions, so they cannot "
+            f"be shown on one time axis ({rates}). Open the channels one at a time in the screening peak table."
+        )
 
     lengths = [len(ch["values"]) for ch in channels if len(ch["values"]) > 0]
     if not lengths:
