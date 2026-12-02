@@ -12,7 +12,7 @@ data. Audience: developers. State: after release 6.1.0 (December 2026).
 | Pressure analysis (pMax, tMax, impulse) | **Every sample**, read from the file | `POST /analyze_pressure_file` → `daq_reader.read_channel` |
 | Screening peak table (max, time of max in a range) | **Every sample** of each ticked channel | `POST /channel_peaks` → `daq_reader.read_all_channels` |
 | Screening plots (pressure and H2 concentration) | Reduced to the display limit (default 2,000 rows) unless **Full Resolution** is ticked | `/read_project_file` and `/preview_multichannel` |
-| EWT analysis | **Reduced** content (up to 200,000 rows): finding F4 in the Developer Overview | `/read_project_file` (no display limit sent) → `/analyze_ewt` |
+| EWT analysis (project files) | Every sample, read from the file; above 200,000 samples **decimated with an anti-alias filter** (not the envelope), factor recorded | `POST /analyze_ewt_file` → `daq_reader.read_channel` → `ewt_analysis.decimate_for_ewt` |
 | Plot series returned with a pressure analysis | Reduced for display (2,000 bins) | `pressure_analysis.envelope_plot_series` |
 
 The reduction never creates values: it only chooses which existing samples to
@@ -38,7 +38,8 @@ draw. No filter and no interpolation are applied.
 
 The pressure-analysis plot uses the same idea in its own function
 (`envelope_plot_series`: 2,000 bins, min and max of each; series up to 4,000
-samples are returned whole).
+samples are returned whole), and the EWT plot of the signal and its modes uses
+`envelope_row_indices` over all series.
 
 ## Path of a screening plot
 
@@ -68,8 +69,8 @@ Settings (from `RawDataScreeningCorePage.jsx`):
 - **Display limit** (`maxPoints`): default 2,000, allowed 100 to 2,000,000.
 - **Full Resolution**: sends `fullResolution=1`; nothing is reduced.
 - **Limit Time Window**: the window is cut first, then the window is reduced.
-- A request without `maxPoints` (the EWT path) is reduced to 200,000 rows;
-  2,000,000 is a hard upper limit.
+- A request without `maxPoints` is reduced to 200,000 rows; 2,000,000 is a
+  hard upper limit.
 
 The tiles above the plot show the true sample count and sampling rate of the
 file (from `sampleInfo`), the number of rows drawn and the method, so a reduced
@@ -97,7 +98,6 @@ view is always labelled as such.
 These are not used by the screening page and do not change any result, but they
 can hide a short peak in the drawing:
 
-- EWT plot (`ewt_analysis.downsample_plot_data`, every k-th point to 2,000),
 - vent-time plot (`pressure_analysis.analyze_vent_content`, every k-th point;
   finding F12),
 - overlay of several analysed series (`plot_interpolation`, at most 12,000
@@ -113,7 +113,8 @@ or change the plot reduction.
 1. Judge peak values with the **peak table** (every sample), not by reading the plot.
 2. For the exact shape or timing of a transient, use **Full Resolution** or a
    narrow time window.
-3. Treat EWT frequencies as indicative until F4 is fixed.
+3. The plot envelope is for drawing only. Where a calculation needs fewer
+   samples (EWT), EXDA decimates with an anti-alias filter instead, and says so.
 
 ## Code map
 

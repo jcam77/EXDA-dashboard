@@ -1,13 +1,14 @@
 """Calculation API routes for pressure, vent, flame, EWT, and plot interpolation."""
 
 import csv
+import os
 import re
 from pathlib import Path
 
 import numpy as np
 from flask import Blueprint, jsonify, request
 
-from modules import channel_units, data_parser, ewt_analysis, flame_analysis, gas_mixing, plot_interpolation, pressure_analysis, signal_reduction
+from modules import channel_units, daq_reader, data_parser, ewt_analysis, flame_analysis, gas_mixing, plot_interpolation, pressure_analysis, project_manager, signal_reduction
 
 calculation_api_bp = Blueprint("calculation_api", __name__)
 TESTS_DIR = Path(__file__).resolve().parents[1] / "tests"
@@ -280,6 +281,62 @@ def analyze_ewt():
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+@calculation_api_bp.route('/analyze_ewt_file', methods=['POST'])
+def analyze_ewt_file():
+    """EWT on a project data file read at full resolution (finding F4).
+
+    The channel is read with daq_reader (every sample, the file's own rate),
+    cut to the time window, and reduced with an anti-alias filter only when it
+    is longer than ewt_analysis.EWT_MAX_SAMPLES. The result says what was done
+    (`processing`, `summary.decimationFactor`).
+    """
+    payload = request.json or {}
+    project_root, err = project_manager.resolve_project_path(payload.get("projectPath"))
+    if err:
+        return jsonify({"error": err}), 400
+    file_path = payload.get("path")
+    if not file_path:
+        return jsonify({"error": "File path is required"}), 400
+    target = file_path if os.path.isabs(file_path) else os.path.join(project_root, file_path)
+    if not project_manager.is_path_within(project_root, target):
+        return jsonify({"error": "File path not allowed"}), 403
+    if not os.path.isfile(target):
+        return jsonify({"error": "File not found"}), 404
+    try:
+        t, y, source = daq_reader.read_channel(target, max(0, _safe_int(payload.get("channelIndex", 0), 0)))
+    except daq_reader.DaqReadError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"error": f"Failed to read {os.path.basename(target)}: {exc}"}), 500
+    source["relativePath"] = os.path.relpath(target, project_root).replace(os.sep, "/")
+
+    def _optional_float(value):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        return number if np.isfinite(number) else None
+
+    try:
+        result = ewt_analysis.analyze_ewt_signal(
+            t,
+            y,
+            file_unit=source.get("fileUnit", ""),
+            input_unit=str(payload.get("pressureUnit") or "auto"),
+            convert_to_kpa=_safe_bool(payload.get("convertToKpa", True), True),
+            window_start=_optional_float(payload.get("windowStart")),
+            window_end=_optional_float(payload.get("windowEnd")),
+            max_num_peaks=max(1, min(10, _safe_int(payload.get("maxNumPeaks", payload.get("numModes", 5)), 5))),
+            max_points=max(200, min(20000, _safe_int(payload.get("maxPoints", 2000), 2000))),
+            source=source,
+        )
+    except ewt_analysis.EwtInputError as exc:
+        return jsonify({"error": str(exc), "source": source}), 400
+    except Exception as exc:
+        return jsonify({"error": f"EWT failed: {exc}"}), 500
+    return jsonify(result)
 
 
 @calculation_api_bp.route('/preview_multichannel', methods=['POST'])

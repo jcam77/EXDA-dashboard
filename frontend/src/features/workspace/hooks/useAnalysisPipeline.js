@@ -86,18 +86,34 @@ export const useAnalysisPipeline = ({
         const includeVent = typeof options.includeVent === 'boolean' ? options.includeVent : true;
         if (type === 'ewt') {
           const normalizedEwtUnit = normalizeUnitToken(settings.ewtInputUnit);
-          const res = await fetch(`${apiBaseUrl}/analyze_ewt`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              content: fileObj.content,
-              maxNumPeaks: settings.ewtMaxNumPeaks ?? settings.ewtNumModes ?? 5,
-              maxPoints: settings.ewtMaxPoints,
-              channelIndex: channelValue,
-              pressureUnit: normalizedEwtUnit === 'auto' || !normalizedEwtUnit ? DEFAULT_INPUT_UNIT : normalizedEwtUnit,
-              convertToKpa: settings.ewtConvertToKpa !== false,
-            }),
-          });
+          const ewtBody = {
+            maxNumPeaks: settings.ewtMaxNumPeaks ?? settings.ewtNumModes ?? 5,
+            maxPoints: settings.ewtMaxPoints,
+            channelIndex: channelValue,
+            // "From file" stays 'auto': the backend uses the unit in the file (F5),
+            // never an assumed bar.
+            pressureUnit: normalizedEwtUnit && normalizedEwtUnit !== 'raw' ? normalizedEwtUnit : FROM_FILE_UNIT,
+            convertToKpa: settings.ewtConvertToKpa !== false,
+          };
+          if (settings.analysisLimitTimeWindow) {
+            const start = Number(settings.analysisWindowStart);
+            const end = Number(settings.analysisWindowEnd);
+            if (String(settings.analysisWindowStart).trim() !== '' && Number.isFinite(start)) ewtBody.windowStart = start;
+            if (String(settings.analysisWindowEnd).trim() !== '' && Number.isFinite(end)) ewtBody.windowEnd = end;
+          }
+          // Project files: read at full resolution on the backend (F4), not the
+          // plot preview. Files from outside the project: their text content.
+          const res = fileObj.path
+            ? await fetch(`${apiBaseUrl}/analyze_ewt_file`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...ewtBody, projectPath: projectPath || '', path: fileObj.path }),
+              })
+            : await fetch(`${apiBaseUrl}/analyze_ewt`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...ewtBody, content: fileObj.content }),
+              });
           const d = await res.json();
           if (d.error) throw new Error(d.error);
           const name = formatName(fileObj.path || fileObj.name);
@@ -218,8 +234,11 @@ export const useAnalysisPipeline = ({
       const selected = candidates.find((c) => (c.path || c.name) === settings.ewtSelectedPath);
       if (selected) {
         try {
-          const resolvedContent = await readAnalysisContent(selected);
-          const r = await processFile({ ...selected, content: resolvedContent }, 'ewt');
+          // Project files are read by the backend at full resolution (F4);
+          // only files from outside the project need their text content.
+          const r = selected.path
+            ? await processFile(selected, 'ewt')
+            : await processFile({ ...selected, content: await readAnalysisContent(selected) }, 'ewt');
           if (r) res.push(r);
         } catch (err) {
           res.push({ name: selected.name, displayName: formatName(selected.path || selected.name), error: err?.message || String(err), plotData: [] });

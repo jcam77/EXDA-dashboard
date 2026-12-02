@@ -1,8 +1,30 @@
-"""Empirical Wavelet Transform analysis pipeline for pressure signals."""
+"""Empirical Wavelet Transform analysis pipeline for pressure signals.
+
+Two entry points:
+- analyze_ewt_signal: a channel read from the project file at full resolution
+  (daq_reader). Above EWT_MAX_SAMPLES the signal is reduced with an
+  anti-alias filter (scipy.signal.decimate, FIR, zero phase) and the factor is
+  recorded. Finding F4: EWT used to run on the plot preview (min/max envelope
+  rows), which are extremes at uneven times, not a sampled signal.
+- analyze_ewt_content: text content sent by the browser (files not in the
+  project).
+"""
+
+import math
 
 import numpy as np
 from scipy import signal
+from modules import pressure_analysis, signal_reduction
 from modules.data_parser import normalize_pressure_to_kpa, parse_time_signal_content
+
+# EWT runs twice per analysis (modes, cutoff estimate); 200 000 samples take a
+# few seconds. Longer signals are decimated (filtered) to at most this length.
+EWT_MAX_SAMPLES = 200_000
+MAX_DECIMATION_STAGE = 10
+
+
+class EwtInputError(ValueError):
+    pass
 
 try:
     import ewtpy
@@ -90,19 +112,58 @@ def calculate_energy(modes):
 
 
 def downsample_plot_data(t, raw, modes, max_points=2000):
-    """Prepare downsampled raw/mode data for frontend plotting."""
+    """Raw signal and modes for plotting: a min/max envelope over all series,
+    so peaks stay visible (display only; at most about twice max_points rows)."""
     if len(t) == 0:
         return []
     safe_max_points = int(max_points) if max_points and int(max_points) > 0 else 2000
-    # Use ceil so returned points are truly bounded by max_points.
-    step = max(1, int(np.ceil(len(t) / safe_max_points)))
+    series = np.column_stack([np.asarray(raw, dtype=float)] + [np.asarray(m, dtype=float) for m in modes])
     plot = []
-    for i in range(0, len(t), step):
+    for i in signal_reduction.envelope_row_indices(series, safe_max_points):
         row = {"time": float(t[i]), "raw": float(raw[i])}
         for m_idx, m in enumerate(modes):
             row[f"mode_{m_idx}"] = float(m[i])
         plot.append(row)
     return plot
+
+
+def decimation_stages(n_samples, max_samples=EWT_MAX_SAMPLES):
+    """Integer factors (each <= MAX_DECIMATION_STAGE) whose product brings
+    n_samples to at most max_samples; [] when no reduction is needed."""
+    stages = []
+    remaining = n_samples
+    while remaining > max_samples:
+        needed = math.ceil(remaining / max_samples)
+        factor = min(MAX_DECIMATION_STAGE, max(2, needed))
+        stages.append(factor)
+        remaining = math.ceil(remaining / factor)
+    return stages
+
+
+def decimate_for_ewt(y, fs, max_samples=EWT_MAX_SAMPLES):
+    """(y, fs, info): anti-alias filtered decimation (FIR, zero phase) in stages."""
+    y = np.asarray(y, dtype=float)
+    stages = decimation_stages(y.size, max_samples)
+    info = {
+        "samplesOriginal": int(y.size),
+        "fsOriginalHz": float(fs),
+        "decimationFactor": 1,
+        "decimationStages": [],
+        "antiAliasFilter": None,
+    }
+    for factor in stages:
+        y = signal.decimate(y, factor, ftype="fir", zero_phase=True)
+    factor_total = int(np.prod(stages)) if stages else 1
+    fs_used = float(fs) / factor_total
+    if stages:
+        info.update({
+            "decimationFactor": factor_total,
+            "decimationStages": [int(f) for f in stages],
+            "antiAliasFilter": (f"scipy.signal.decimate, FIR, zero phase, stages {' x '.join(map(str, stages))}; "
+                                f"content above {fs_used / 2:g} Hz removed"),
+        })
+    info.update({"samplesUsed": int(y.size), "fsUsedHz": fs_used})
+    return y, fs_used, info
 
 
 def _resolve_knee_modes(max_num_peaks, knee_modes=None):
@@ -143,6 +204,94 @@ def analyze_ewt_content(
     )
 
     t_uni, y_uni, fs = resample_uniform(t, y)
+    return _ewt_core(t_uni, y_uni, fs, max_num_peaks=max_num_peaks, max_points=max_points,
+                     knee_modes=knee_modes, pressure_unit=pressure_unit, unit_note=unit_note)
+
+
+def analyze_ewt_signal(
+    t,
+    y,
+    *,
+    file_unit="",
+    input_unit="auto",
+    convert_to_kpa=True,
+    window_start=None,
+    window_end=None,
+    max_num_peaks=5,
+    max_points=2000,
+    knee_modes=None,
+    max_samples=EWT_MAX_SAMPLES,
+    source=None,
+):
+    """EWT on a channel read at full resolution (F4). Raises EwtInputError.
+
+    Order: finite samples -> time window -> unit (file header wins, F5) ->
+    uniform time axis (text files only) -> filtered decimation if needed -> EWT.
+    """
+    max_num_peaks = max(1, min(10, int(max_num_peaks)))
+    t = np.asarray(t, dtype=float)
+    y = np.asarray(y, dtype=float)
+    finite = np.isfinite(t) & np.isfinite(y)
+    dropped = int(t.size - np.count_nonzero(finite))
+    t, y = t[finite], y[finite]
+    if t.size < 16:
+        raise EwtInputError("Too few samples for EWT (need at least 16).")
+    order = np.argsort(t, kind="stable")
+    t, y = t[order], y[order]
+    try:
+        t, y, window = pressure_analysis._crop(t, y, window_start, window_end)
+        unit_token, unit_origin = pressure_analysis._resolve_unit(file_unit, input_unit)
+    except pressure_analysis.PressureAnalysisError as exc:
+        raise EwtInputError(str(exc)) from exc
+    if t.size < 16:
+        raise EwtInputError("Too few samples in the time window for EWT (need at least 16).")
+    y, output_unit, unit_note = pressure_analysis._convert_units(y, unit_token, bool(convert_to_kpa))
+
+    notes = []
+    if dropped:
+        notes.append(f"{dropped} non-finite samples ignored.")
+    dt_ref, uniform = pressure_analysis._sample_interval_info(t)
+    if uniform and dt_ref:
+        fs = 1.0 / dt_ref
+    else:
+        t, y, fs = resample_uniform(t, y)
+        notes.append("Time axis was not uniform: resampled to its median step before EWT.")
+    reader_fs = (source or {}).get("fsHz")
+    if reader_fs and np.isfinite(reader_fs) and reader_fs > 0 and uniform:
+        fs = float(reader_fs)  # the rate stated in the file (TPC5/MF4)
+
+    y_used, fs_used, decimation = decimate_for_ewt(y, fs, max_samples=max_samples)
+    t_used = t[0] + np.arange(y_used.size) / fs_used
+    if decimation["decimationFactor"] > 1:
+        notes.append(
+            f"Decimated by {decimation['decimationFactor']} with an anti-alias filter "
+            f"({decimation['samplesOriginal']:,} -> {decimation['samplesUsed']:,} samples, "
+            f"{decimation['fsOriginalHz']:g} -> {fs_used:g} Hz); EWT sees content up to {fs_used / 2:g} Hz."
+        )
+
+    result = _ewt_core(t_used, y_used, fs_used, max_num_peaks=max_num_peaks, max_points=max_points,
+                       knee_modes=knee_modes, pressure_unit=output_unit, unit_note=unit_note)
+    if "error" in result:
+        raise EwtInputError(result["error"])
+    result["summary"].update({
+        "fsOriginal": decimation["fsOriginalHz"],
+        "samplesOriginal": decimation["samplesOriginal"],
+        "decimationFactor": decimation["decimationFactor"],
+        "unitOrigin": unit_origin,
+    })
+    result["processing"] = {
+        "source": source or {},
+        "window": window,
+        "unit": {"input": unit_token or None, "origin": unit_origin, "output": output_unit, "note": unit_note},
+        "decimation": decimation,
+        "notes": notes,
+        "dataPath": "full-resolution file read (daq_reader), not the plot preview",
+    }
+    return result
+
+
+def _ewt_core(t_uni, y_uni, fs, *, max_num_peaks, max_points, knee_modes, pressure_unit, unit_note):
+    """EWT modes, energies, cumulative energy and cutoff suggestion on a uniform signal."""
     modes, warning = perform_ewt_analysis(y_uni, fs, max_num_peaks=max_num_peaks)
     if modes is None:
         return {"error": warning or "EWT failed"}

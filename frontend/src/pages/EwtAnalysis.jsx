@@ -108,11 +108,22 @@ const EwtAnalysisPage = ({
                     <div className="mb-4 grid grid-cols-1 md:grid-cols-3 gap-2">
                         <div className="rounded-lg border border-border/60 bg-background/[0.28] px-3 py-2">
                             <div className="text-[11px] uppercase tracking-widest text-muted-foreground font-bold">Samples</div>
-                            <div className="text-sm font-bold text-foreground">{summary.samples || '--'}</div>
+                            <div className="text-sm font-bold text-foreground">{summary.samples ? Number(summary.samples).toLocaleString() : '--'}</div>
+                            {summary.samplesOriginal > summary.samples && (
+                                <div className="text-[11px] text-muted-foreground">of {Number(summary.samplesOriginal).toLocaleString()} in the file</div>
+                            )}
                         </div>
                         <div className="rounded-lg border border-border/60 bg-background/[0.28] px-3 py-2">
                             <div className="text-[11px] uppercase tracking-widest text-muted-foreground font-bold">Sampling Rate</div>
                             <div className="text-sm font-bold text-foreground">{summary.fs ? `${summary.fs.toFixed(2)} Hz` : '--'}</div>
+                            {summary.decimationFactor > 1 && (
+                                <div
+                                    className="text-[11px] text-muted-foreground"
+                                    title="Reduced with an anti-alias filter (scipy decimate, FIR, zero phase), so no frequency is folded into the result."
+                                >
+                                    file {Number(summary.fsOriginal).toLocaleString()} Hz, decimated ×{summary.decimationFactor} (filtered)
+                                </div>
+                            )}
                         </div>
                         <div className="rounded-lg border border-border/60 bg-background/[0.28] px-3 py-2">
                             <div className="text-[11px] uppercase tracking-widest text-muted-foreground font-bold">Libraries</div>
