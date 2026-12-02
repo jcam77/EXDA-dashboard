@@ -214,6 +214,20 @@ const SECTIONS = {
     },
   }),
 
+  // Project Team (below the standard fields at this window width), one member opened.
+  'project-team': () => record('03-project-team', {
+    video: false,
+    prepare: openProject,
+    act: async (page) => {
+      const team = page.getByRole('region', { name: 'Project team' });
+      await team.scrollIntoViewIfNeeded();
+      await click(page, team.locator('button[aria-expanded]', { hasText: 'Maria Holm' }), 900);
+      await team.evaluate((node) => node.scrollIntoView({ block: 'start' }));
+      await pause(page, 600);
+      await shot(page, '03-project-team');
+    },
+  }),
+
   'projects-page': () => record('02-projects-page', {
     prepare: async (page) => {
       await page.goto(`${URL}/projects`);
@@ -253,6 +267,21 @@ const SECTIONS = {
       await click(page, page.getByRole('button', { name: /Preview/ }).first(), 2500);
       await page.keyboard.press('Escape');
       await pause(page, 800);
+    },
+  }),
+
+  // Equipment & Setup list in travel mode (packed / on site / returned).
+  equipment: () => record('04-equipment', {
+    video: false,
+    prepare: async (page) => {
+      await openProject(page);
+      await goToTab(page, 'Checklist');
+    },
+    act: async (page) => {
+      const card = page.getByRole('region', { name: 'Equipment & Setup' });
+      await card.evaluate((node) => node.scrollIntoView({ block: 'start' }));
+      await pause(page, 800);
+      await shot(page, '04-equipment');
     },
   }),
 

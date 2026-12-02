@@ -8,7 +8,8 @@ Usage (from the repository root):
   python3 docs/EXDA-User-Guide/tools/make_demo_project.py <output folder>
 
 Creates <output folder>/EXDA-Projects/ with:
-  VH2D-Demo-2026/                 the main demo project (3 runs done, 2 planned)
+  VH2D-Demo-2026/                 the main demo project (3 runs done, 2 planned,
+                                  a project team and an Equipment & Setup list)
   EMP2X-Demo/VH2D-Demo-Wk22-2026  an earlier project in a group folder (its
   EMP2X-Demo/VH2D-Demo-Wk27-2026  description feeds the term suggestions)
 An existing output folder is replaced.
@@ -27,7 +28,7 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "backend"))
 
-from modules import gas_mixing, project_manager, project_store  # noqa: E402
+from modules import equipment, gas_mixing, project_description, project_manager, project_store  # noqa: E402
 
 try:
     import h5py
@@ -58,6 +59,26 @@ CONDITIONS = {  # measured values per done run: p0 Pa, T0 °C, RH %
 }
 GEOMETRY = {"lM": "0.9", "wM": "0.9", "hM": "0.9", "volPipesM3": "0.067",
             "hotwireAssemblyM3": "0", "weldedPartsM3": "0", "boltsM3": "0"}
+CAMPAIGN_DAYS = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]
+TEAM = [
+    # id, name, organisation, roles, responsibilities, days absent
+    ("member-demo01", "Anna Berg", "LU", ["Project lead", "Test lead"], "Test plan, go / no-go for each run", []),
+    ("member-demo02", "Jonas Lind", "LU", ["DAQ operator", "First aider"], "DAQ arming, data copy after each run", []),
+    ("member-demo03", "Maria Holm", "DBI", ["Safety officer", "Gas handling"], "Gas cabinet, area clearance",
+     ["2026-12-04"]),
+    ("member-demo04", "Erik Dahl", "DBI", ["Camera operator", "Technician"], "High-speed camera, lighting", []),
+]
+EQUIPMENT = {  # group id -> [(item, quantity, note, packed, on site, returned)]
+    "daq-sensors": [("DAQ-1 with charge amplifiers", "1", "", True, True, False),
+                    ("Pressure sensors PZ-10", "5", "+1 spare", True, True, False),
+                    ("Calibration certificates", "", "Printed copies", True, False, False)],
+    "cables-power": [("Sensor cables 10 m", "6", "", True, True, False),
+                     ("Power strips", "3", "", True, True, False)],
+    "cameras-lighting": [("High-speed camera HS-500", "1", "", True, True, False),
+                         ("LED lights", "2", "", True, False, False)],
+    "data-documents": [("Laptop with EXDA", "1", "", True, True, False),
+                       ("External drive for raw data", "2", "", True, False, False)],
+}
 
 
 def write_json(path: Path, payload) -> None:
@@ -160,6 +181,27 @@ def gas_record(group, run, target, p0, t0_c, rh, flow):
     }
 
 
+def project_team_demo() -> dict:
+    """A synthetic team (example names), checked by the backend's own validation."""
+    from modules import project_team
+    members = [{"id": mid, "name": name, "organisation": org, "roles": roles, "responsibilities": text,
+                "days": {day: "absent" if day in absent else "present" for day in CAMPAIGN_DAYS}}
+               for mid, name, org, roles, text, absent in TEAM]
+    return project_team.validate({"members": members,
+                                  "notes": "2026-12-04: M. Holm absent; J. Lind covered Safety officer."})
+
+
+def equipment_demo() -> dict:
+    """A synthetic Equipment & Setup list in travel mode, checked by the backend's validation."""
+    groups = []
+    for group in equipment.standard_groups():
+        items = [{"id": f"{group['id']}-{n}", "text": text, "quantity": qty, "note": note,
+                  "ready": False, "packed": packed, "onSite": on_site, "returned": returned}
+                 for n, (text, qty, note, packed, on_site, returned) in enumerate(EQUIPMENT.get(group["id"], []), 1)]
+        groups.append({**group, "items": items})
+    return equipment.validate({"travelMode": True, "groups": groups})
+
+
 def build_main(projects: Path) -> None:
     ok, msg, root = project_manager.create_project_structure(str(projects), MAIN)
     if not ok:
@@ -203,8 +245,7 @@ def build_main(projects: Path) -> None:
             "groupObjectives": {"VH2D-Demo-G01": "Baseline, 16 vol.% H2", "VH2D-Demo-G02": "Higher concentration, 20 vol.% H2"},
         },
     })
-    write_json(root / "Plan" / "project_description.json", {
-        "schema": "exda-project-description/1",
+    description = {
         "standard": {
             "research_questions": "How does the hydrogen concentration change the peak over-pressure of a vented deflagration?",
             "methods": ["vented explosion"], "measured_quantities": ["pressure", "H2 concentration"],
@@ -214,8 +255,13 @@ def build_main(projects: Path) -> None:
             "partners": [], "keywords": [],
         },
         "extra": [],
+        "team": project_team_demo(),
         "updatedAt": "2026-12-01 08:00:00",
-    })
+    }
+    # Written as /2 because it has a team (an older EXDA refuses it instead of dropping the team).
+    write_json(root / "Plan" / "project_description.json",
+               {"schema": project_description.schema_for(description), **description})
+    write_json(root / "Reports" / equipment.EQUIPMENT_FILENAME, equipment_demo())
     write_json(root / "Reports" / "daq_systems.json", {"updatedAt": "2026-12-01 08:10:00", "daqSystems": [
         {"id": "daq-1", "name": "DAQ-1", "measuredQuantity": "pressure", "vendor": "Example Instruments",
          "model": "TR-2000", "serialNumber": "EX-1001", "samplingRateHz": "200000", "channelCount": "8",

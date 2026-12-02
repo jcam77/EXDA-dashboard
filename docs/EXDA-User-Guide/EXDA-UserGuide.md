@@ -290,6 +290,8 @@ DAQ, mapping, gas mixing and metadata report) names the members with the role
 **Project lead** and then **Test lead**. If nobody has either role, the line
 says *Not set*: give someone one of these roles before you export.
 
+![Project Team with one member opened: roles and days on site](images/03-project-team.png)
+
 **Extra fields** are for things only this project needs (for example the vent
 configuration or the ignition source): click **Add field**, give it a name and a
 value. They are kept but not used to compare projects.
@@ -363,10 +365,16 @@ does not count for the READY status of the safety checks.
   site** and **Returned**, so nothing is forgotten on the way there or left
   behind. Switching keeps all ticks.
 - A group folds when all its items are ticked; click its header to open it.
+  In travel mode the groups follow the step of the trip the list is at:
+  while not everything is packed they count **Packed** (a fully packed group
+  shows *Packed 3/3* and folds); once everything is packed they count **On
+  site**, and then **Returned**. The column of the current step is highlighted.
 - Its progress is shown as a separate line under the safety progress bar
   (*Checked 12/30*, or in travel mode three bars: packed, on site, returned);
   click it to jump to the list. It never changes the READY status.
 - The list, with its ticks, is part of the Metadata Report.
+
+![Equipment & Setup list in travel mode](images/04-equipment.png)
 
 ![Checklist](images/04-checklist.png)
 
@@ -619,8 +627,9 @@ can be the same for several runs of one session.
 ## 14. Report
 
 Open **Report** and click **Export PDF** or **Export CSV**. The metadata report
-combines the project team (with the days on site and team notes), plan, DAQ
-systems, sensors and cameras mapping and gas mixing.
+combines the project team (with the days on site and team notes), the
+Equipment & Setup list (with its ticks), plan, DAQ systems, sensors and cameras
+mapping and gas mixing, with the reference diagrams of each tab.
 
 Export the metadata report at the end of each test day: the dated file is a
 record of that day that later edits do not change.
