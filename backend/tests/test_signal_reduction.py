@@ -126,11 +126,13 @@ class UnitOriginTests(unittest.TestCase):
         self.assertEqual(channel["unitReason"], "Unit stated in the file.")
 
     def test_unit_from_channel_name_is_marked_assumed_with_the_reason(self):
-        found = self.channels(["Trigger", "H2conc", "P1"])
+        found = self.channels(["Trigger", "H2conc", "P1", "Signal"])
         self.assertEqual((found["Trigger"]["unit"], found["Trigger"]["unitSource"]), ("V", "assumed"))
-        self.assertIn('contains "trigger"', found["Trigger"]["unitReason"])
+        self.assertIn('contains the word "trigger"', found["Trigger"]["unitReason"])
         self.assertEqual((found["H2conc"]["unit"], found["H2conc"]["unitSource"]), ("ppm", "assumed"))
-        self.assertIn('contains "conc"', found["H2conc"]["unitReason"])
+        self.assertIn('contains the word "conc"', found["H2conc"]["unitReason"])
+        # F10: "Signal" contains "ign" but is not a trigger channel.
+        self.assertEqual((found["Signal"]["unit"], found["Signal"]["unitSource"]), ("raw", "unknown"))
         self.assertEqual((found["P1"]["unit"], found["P1"]["unitSource"]), ("raw", "unknown"))
         self.assertIn("raw", found["P1"]["unitReason"])
 

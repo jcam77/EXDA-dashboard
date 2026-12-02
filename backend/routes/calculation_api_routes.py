@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from flask import Blueprint, jsonify, request
 
-from modules import data_parser, ewt_analysis, flame_analysis, gas_mixing, plot_interpolation, pressure_analysis, signal_reduction
+from modules import channel_units, data_parser, ewt_analysis, flame_analysis, gas_mixing, plot_interpolation, pressure_analysis, signal_reduction
 
 calculation_api_bp = Blueprint("calculation_api", __name__)
 TESTS_DIR = Path(__file__).resolve().parents[1] / "tests"
@@ -373,22 +373,16 @@ def preview_multichannel():
                     inferred_units[idx] = other.group(1).strip()
                     from_header[idx] = True
 
-        # 1) Direct name-based hints (only for channels without a unit in the header).
-        trigger_keywords = ("trigger", "trig", "ign", "ttl", "volt", "voltage")
-        concentration_keywords = ("conc", "ppm", "h2cm", "h2_conc", "hydrogen")
-        for idx, label in enumerate(labels_lower):
+        # 1) Name-based hints, whole words only (F10), for channels without a unit in the header.
+        for idx, label in enumerate(labels):
             if from_header[idx]:
                 continue
-            trigger_hit = next((token for token in trigger_keywords if token in label), None)
-            concentration_hit = next((token for token in concentration_keywords if token in label), None)
-            if trigger_hit:
-                inferred_units[idx] = "V"
-                inferred_roles[idx] = "trigger"
-                unit_reasons[idx] = f'No unit in the file; V assumed because the channel name contains "{trigger_hit}".'
-            elif concentration_hit:
-                inferred_units[idx] = "ppm"
-                inferred_roles[idx] = "concentration"
-                unit_reasons[idx] = f'No unit in the file; ppm assumed because the channel name contains "{concentration_hit}".'
+            hint = channel_units.unit_hint_from_name(label)
+            if hint:
+                unit, role, word = hint
+                inferred_units[idx] = unit
+                inferred_roles[idx] = role
+                unit_reasons[idx] = f'No unit in the file; {unit} assumed because the channel name contains the word "{word}".'
 
         # 1b) Common acquisition convention:
         # waveform exports with generic Y[n] labels often use the last channel as trigger voltage.
